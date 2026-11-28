@@ -2,7 +2,7 @@
 
 A Windows game recorder in the style of Medal. It records your whole game session to disk while the game runs, saves clips from a hotkey or Stream Deck, gives each audio source (game, Discord, mic) its own track, and updates itself from GitHub Releases.
 
-**Status (v0.2):** recording, clipping, a tray icon and a window for clips, sessions and settings. The editor and Google Drive upload come in later phases.
+**Status (v0.3):** recording, clipping, a tray icon and a window for clips, sessions and settings. The editor and Google Drive upload come in later phases.
 
 ## What it does
 
@@ -102,4 +102,4 @@ dotnet build src/GameChanger
 dotnet publish src/GameChanger -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
 ```
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK. Pull requests also render every page to PNGs (`GameChanger --screenshot <folder>`) and push them to the `screenshots` branch for design review.

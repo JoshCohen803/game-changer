@@ -1,6 +1,7 @@
 # GameChanger: notes for Claude
 
-Windows game recorder/clipper (C# .NET 8, FFmpeg + NVENC, NAudio). Single project in `src/GameChanger`.
+Windows game recorder/clipper (C# .NET 10, WPF with the Fluent dark theme, FFmpeg + NVENC, NAudio).
+Single project in `src/GameChanger`: `Core/Engine.cs` runs recording; `Ui/` is the tray app and window.
 
 ## Releasing (every release needs a changelog)
 
@@ -22,6 +23,13 @@ becomes a pre-release. Pushes that don't change the version only build (artifact
 The release zip ships `tools\ffmpeg.exe`. The workflow downloads a pinned Gyan essentials build
 (`FFMPEG_TAG` in `.github/workflows/build.yml`), verifies GitHub's SHA-256 digest, and fails if it lacks
 `ddagrab` or `hevc_nvenc`. To move to a newer FFmpeg, change `FFMPEG_TAG` and note it in the changelog.
+
+## Checking UI changes
+
+Make UI changes on a branch and open a PR. The PR build runs `GameChanger.exe --screenshot shots` (sample data,
+every page) and force-pushes the PNGs to the `screenshots` branch. Fetch with
+`git clone --depth 1 -b screenshots https://github.com/JoshCohen803/game-changer` and look at them before merging.
+CI artifacts can't be downloaded from the sandbox; the branch is the way to see them.
 
 ## Building here
 
