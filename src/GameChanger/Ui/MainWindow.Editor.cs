@@ -65,6 +65,7 @@ public partial class MainWindow
             UpdateEditorTime(pos);
         };
         _editorTimer.Start();
+        TrackPanel.Visibility = Visibility.Collapsed;
 
         PreviewKeyDown += EditorKeyDown;
         SetEditorEnabled(false);
@@ -117,6 +118,7 @@ public partial class MainWindow
             _trackToggles.Clear();
             if (media.IsSession && media.Tracks.Count > 1)
                 for (int i = 0; i < media.Tracks.Count; i++) _trackToggles.Add(new TrackToggle { Index = i, Name = media.Tracks[i] });
+            TrackPanel.Visibility = _trackToggles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             EditorExportButton.Visibility = Visibility.Visible;
             EditorSaveText.Text = media.IsSession ? "Save as clip" : "Save trimmed copy";
 
@@ -392,6 +394,7 @@ public partial class MainWindow
         foreach (var (n, i) in new[] { ("Game", 0), ("Discord", 1), ("Mic", 2) }) _trackToggles.Add(new TrackToggle { Index = i, Name = n });
         _trackToggles[1].On = false;
         TrackToggles.Items.Refresh();
+        TrackPanel.Visibility = Visibility.Visible;
         EditorEmpty.Visibility = Visibility.Collapsed;
         EditorBottom.IsEnabled = TimelineSlot.IsEnabled = PlayButton.IsEnabled = true;
         EditorTimeText.Text = "40:10.0 / 1:12:48";
