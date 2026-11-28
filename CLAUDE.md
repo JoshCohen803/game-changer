@@ -32,7 +32,9 @@ every page) and force-pushes the PNGs to the `screenshots` branch. Fetch with
 CI artifacts can't be downloaded from the sandbox; the branch is the way to see them.
 The same step runs `--selftest-export` (test clip + body-cam style HTML clock + image + scene switch) and puts
 frames from the exported video in `export/` on that branch, with `selftest.txt`. Check the clock in the frames
-matches the clip time when touching `Overlay/`.
+matches the clip time when touching `Overlay/`. It also runs `--selftest-editor` (a generated multi-segment
+session: open, still frames, playback timing, thumbnails, save range, trim) into `editor/`; check it when
+touching `Editor/` or `ClipSaver`.
 
 ## Building here
 

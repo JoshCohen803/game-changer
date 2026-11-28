@@ -3,6 +3,21 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.5.0 (2026-11-28)
+
+**New**
+- **Editor with a timeline.** Click **Edit** on any session, or right-click a clip and choose **Open in editor**.
+  - Play and scrub through the whole recording, even hour-long sessions.
+  - The timeline shows thumbnails, your marker and clip hotkey presses (yellow and blue), and which scene was on (colored bands).
+  - Zoom with the mouse wheel; Shift+wheel scrolls.
+  - Pick a start and end (buttons, or **I** and **O**), then **Save as clip**, or **Save + overlays** to go straight to an overlay export.
+  - Turn Game, Discord, Mic etc. on or off to hear them separately; tracks you turn off are also left out of the saved clip's mix (they're still saved as their own tracks).
+  - Keys: **Space** play/pause, **Left/Right** 5 seconds, **Shift+Left/Right** one frame, **Home/End**.
+  - Clips can be trimmed too: the trimmed copy is saved next to the original.
+
+**Fixed**
+- Audio track names (Mix, Game, Discord, Mic) now show up in clips in other players and editors.
+
 ## 0.4.0 (2026-11-28)
 
 **New**

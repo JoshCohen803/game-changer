@@ -350,20 +350,8 @@
                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
                                 </Button>
                                 <TextBlock x:Name="RangeText" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="Set a start and end to make a clip." Margin="0,0,20,0" />
-                                <ItemsControl x:Name="TrackToggles" VerticalAlignment="Center">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding On}" MinWidth="0" Margin="0,0,14,0"
-                                                      Click="TrackToggle_Click" ToolTip="Hear this track (and include it in the clip's mix)" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
+                                           Text="Set a start and end to make a clip." Margin="0,0,20,0" TextTrimming="CharacterEllipsis" />
+
                             </StackPanel>
                         </DockPanel>
                     </Border>
@@ -374,6 +362,19 @@
                     <!-- transport -->
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <ItemsControl x:Name="TrackToggles" VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding On}" MinWidth="0" Margin="0,0,14,0"
+                                                              Click="TrackToggle_Click" ToolTip="Hear this track (and include it in the clip's mix)" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                             <Button Margin="0,0,6,0" Click="ZoomOut_Click" ToolTip="Zoom out (mouse wheel on the timeline)">
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE71F;" FontSize="14" />
                             </Button>
@@ -389,13 +390,13 @@
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE892;" FontSize="14" />
                             </Button>
                             <Button Margin="0,0,6,0" Click="Back5_Click" ToolTip="Back 5 seconds (Left)">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xED3C;" FontSize="14" />
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE76B;" FontSize="14" />
                             </Button>
                             <Button x:Name="PlayButton" Style="{DynamicResource AccentButtonStyle}" Width="56" Margin="0,0,6,0" Click="PlayPause_Click" ToolTip="Play / pause (Space)">
                                 <TextBlock x:Name="PlayIcon" Style="{StaticResource Icon}" Text="&#xE768;" FontSize="16" />
                             </Button>
                             <Button Margin="0,0,6,0" Click="Fwd5_Click" ToolTip="Forward 5 seconds (Right)">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xED3D;" FontSize="14" />
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE76C;" FontSize="14" />
                             </Button>
                             <Button Margin="0,0,16,0" Click="NextMarker_Click" ToolTip="Next marker">
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE893;" FontSize="14" />

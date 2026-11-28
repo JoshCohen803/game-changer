@@ -90,13 +90,14 @@ public static class ClipSaver
                 "-filter_complex", mix,
                 "-map", "0:v:0", "-map", "[mix]", "-map", "0:a",
                 "-c:v", "copy", "-c:a", "copy", "-c:a:0", "aac", "-b:a:0", "192k",
-                "-metadata:s:a:0", "title=Mix", "-disposition:a:0", "default",
+                "-metadata:s:a:0", "title=Mix", "-metadata:s:a:0", "handler_name=Mix", "-disposition:a:0", "default",
             });
             for (int i = 0; i < n; i++)
             {
                 args.AddRange(new[]
                 {
                     $"-metadata:s:a:{i + 1}", $"title={session.Tracks[i]}",
+                    $"-metadata:s:a:{i + 1}", $"handler_name={session.Tracks[i]}",
                     $"-disposition:a:{i + 1}", "0",
                 });
             }

@@ -30,7 +30,12 @@ public sealed class MediaSource
     private string? _concatList;
 
     /// <summary>Clips start with a ready-made mix track; sessions don't.</summary>
-    public bool HasMixTrack => !IsSession && Tracks.Count > 0 && Tracks[0].Equals("Mix", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// Clips made from more than one track always have the mix first (older clips may not say so by name);
+    /// playing only that avoids hearing everything twice.
+    /// </summary>
+    public bool HasMixTrack => !IsSession && Tracks.Count > 0 &&
+        (Tracks[0].Equals("Mix", StringComparison.OrdinalIgnoreCase) || Tracks.Count > 1);
 
     /// <summary>FFmpeg input arguments, starting playback at the given time.</summary>
     public IEnumerable<string> InputArgs(double seekTo)
@@ -167,10 +172,15 @@ public sealed class MediaSource
                 if (inAudio) tracks.Add($"Track {tracks.Count + 1}");
                 continue;
             }
-            if (inAudio && line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
+            // MKV keeps "title"; MP4 keeps "handler_name" (ignore the generic default).
+            var isTitle = line.StartsWith("title", StringComparison.OrdinalIgnoreCase);
+            var isHandler = line.StartsWith("handler_name", StringComparison.OrdinalIgnoreCase);
+            if (inAudio && (isTitle || isHandler))
             {
                 var colon = line.IndexOf(':');
-                if (colon > 0) tracks[^1] = line[(colon + 1)..].Trim();
+                var value = colon > 0 ? line[(colon + 1)..].Trim() : "";
+                var generic = value.Length == 0 || value.Equals("SoundHandler", StringComparison.OrdinalIgnoreCase);
+                if (!generic && (isTitle || tracks[^1].StartsWith("Track "))) tracks[^1] = value;
             }
         }
         return new ProbeResult(duration, w, h, tracks);

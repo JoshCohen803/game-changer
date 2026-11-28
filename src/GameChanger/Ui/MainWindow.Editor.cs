@@ -299,6 +299,7 @@ public partial class MainWindow
         RangeText.Text = r is { } x
             ? $"{Timeline.Format(x.Start)} to {Timeline.Format(x.End)}  ·  {Timeline.Format(x.End - x.Start)} long"
             : "Set a start and end to make a clip.";
+        RangeText.ToolTip = "Clips are cut without re-encoding, so the start lands on the keyframe just before it (up to 1 second earlier).";
         EditorSaveButton.IsEnabled = EditorExportButton.IsEnabled = r is not null;
     }
 
