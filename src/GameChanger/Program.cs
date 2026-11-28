@@ -34,6 +34,10 @@ public static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        var selftest = Array.FindIndex(args, a => a.Equals("--selftest-export", StringComparison.OrdinalIgnoreCase));
+        if (selftest >= 0 && selftest + 1 < args.Length)
+            return Ui.GuiHost.SelfTestExport(args[selftest + 1]);
+
         var shot = Array.FindIndex(args, a => a.Equals("--screenshot", StringComparison.OrdinalIgnoreCase));
         if (shot >= 0 && shot + 1 < args.Length)
             return Ui.GuiHost.Screenshot(args[shot + 1]);

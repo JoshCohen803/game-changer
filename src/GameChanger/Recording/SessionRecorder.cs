@@ -24,6 +24,8 @@ public sealed class SessionRecorder : IAsyncDisposable
     public string Folder { get; }
     public string GameName { get; }
     public DateTime StartedAt { get; }
+    /// <summary>Real time when FFmpeg started writing (session time 0).</summary>
+    public DateTime StartedAtUtc { get; private set; }
     public IReadOnlyList<string> TrackNames { get; }
 
     /// <summary>How far into the session FFmpeg has written, in seconds.</summary>
@@ -36,6 +38,7 @@ public sealed class SessionRecorder : IAsyncDisposable
         Folder = folder;
         GameName = game;
         StartedAt = DateTime.Now;
+        StartedAtUtc = DateTime.UtcNow;
         _ffmpeg = ffmpeg;
         _tracks = tracks;
         _ffmpegLog = ffmpegLog;
@@ -99,6 +102,7 @@ public sealed class SessionRecorder : IAsyncDisposable
             foreach (var t in tracks) t.Dispose();
             throw new InvalidOperationException("Could not start FFmpeg");
         }
+        recorder.StartedAtUtc = DateTime.UtcNow;
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
@@ -184,12 +188,20 @@ public sealed class SessionRecorder : IAsyncDisposable
         }
     }
 
+    /// <summary>Records a scene switch on the session timeline.</summary>
+    public void LogScene(string scene)
+    {
+        if (string.IsNullOrWhiteSpace(scene)) return;
+        lock (_markerGate) SceneLog.Append(Folder, CurrentTimeSeconds, scene);
+    }
+
     private void WriteSessionInfo(AppConfig config, DateTime? ended)
     {
         var info = new
         {
             game = GameName,
             startedAt = StartedAt,
+            startedAtUtc = StartedAtUtc,
             endedAt = ended,
             segmentSeconds = config.SegmentSeconds,
             video = config.Video,

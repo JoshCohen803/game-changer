@@ -50,6 +50,8 @@ public sealed class ClipRow : INotifyPropertyChanged
     /// <summary>"2026-11-28_19-41-12_FiveM_300s" -> "FiveM"</summary>
     public static string TitleFrom(string fileName)
     {
+        if (fileName.EndsWith("_overlay", StringComparison.OrdinalIgnoreCase))
+            return TitleFrom(fileName[..^"_overlay".Length]) + "  ·  with overlays";
         var parts = fileName.Split('_');
         if (parts.Length >= 4) return string.Join(' ', parts[2..^1]);
         return fileName;
@@ -97,6 +99,7 @@ public partial class MainWindow : Window
         SessionsList.ItemsSource = _sessions;
 
         _draft = ConfigStore.Clone(engine.Config);
+        InitScenes();
         LoadDraftIntoUi();
         LoadDevices();
         VersionLabel.Text = $"v{Updater.CurrentVersion}";
@@ -180,12 +183,14 @@ public partial class MainWindow : Window
         var tag = (string)item.Tag;
         ClipsPage.Visibility = tag == "clips" ? Visibility.Visible : Visibility.Collapsed;
         SessionsPage.Visibility = tag == "sessions" ? Visibility.Visible : Visibility.Collapsed;
+        ScenesPage.Visibility = tag == "scenes" ? Visibility.Visible : Visibility.Collapsed;
         GamesPage.Visibility = tag == "games" ? Visibility.Visible : Visibility.Collapsed;
         AudioPage.Visibility = tag == "audio" ? Visibility.Visible : Visibility.Collapsed;
         HotkeysPage.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
         ActivityPage.Visibility = tag == "activity" ? Visibility.Visible : Visibility.Collapsed;
 
+        UpdatePreviewRunning();
         if (_sampleMode) return;
         if (tag == "clips") RefreshClips();
         else if (tag == "sessions") RefreshSessions();
@@ -219,6 +224,13 @@ public partial class MainWindow : Window
             ClipButton.IsEnabled = false;
         }
         ClipButtonText.Text = $"Save clip ({FormatSeconds(FirstClipSeconds())})";
+        ShowActiveScene(_engine.Config.ActiveScene);
+    }
+
+    private void ShowActiveScene(string scene)
+    {
+        ActiveScenePanel.Visibility = string.IsNullOrEmpty(scene) ? Visibility.Collapsed : Visibility.Visible;
+        ActiveSceneText.Text = $"Scene: {scene}";
     }
 
     /// <summary>Record = accent button; while recording it becomes a neutral Stop button with a red icon.</summary>
@@ -360,6 +372,7 @@ public partial class MainWindow : Window
         {
             File.Delete(c.Path);
             Thumbnails.Delete(c.Path);
+            try { File.Delete(ClipInfo.PathFor(c.Path)); } catch { /* none */ }
             _clips.Remove(c);
             UpdateClipsHeader();
         }
@@ -630,6 +643,7 @@ public partial class MainWindow : Window
         AudioList.ItemsSource = _tracks;
         HotkeysList.ItemsSource = _hotkeys;
         UpdateGamesEmpty();
+        LoadScenesFromDraft();
 
         FolderBox.Text = _draft.RecordingsFolder;
 
@@ -663,7 +677,7 @@ public partial class MainWindow : Window
         object data = fromUi
             ? new
             {
-                games = _games, tracks = _tracks, hotkeys = _hotkeys,
+                games = _games, tracks = _tracks, hotkeys = _hotkeys, scenes = _scenes,
                 folder = FolderBox.Text.Trim(), monitor = Math.Max(0, MonitorBox.SelectedIndex), fps = FpsBox.Text.Trim(),
                 encoder = EncoderBox.SelectedValue as string ?? "", bitrate = BitrateBox.Text.Trim(),
                 retention = RetentionBox.Text.Trim(), grace = GraceBox.Text.Trim(), beep = BeepBox.IsChecked == true,
@@ -672,7 +686,7 @@ public partial class MainWindow : Window
             : new
             {
                 games = (IEnumerable<GameConfig>)_engine.Config.Games, tracks = (IEnumerable<AudioTrackConfig>)_engine.Config.AudioTracks,
-                hotkeys = (IEnumerable<HotkeyConfig>)_engine.Config.Hotkeys,
+                hotkeys = (IEnumerable<HotkeyConfig>)_engine.Config.Hotkeys, scenes = (IEnumerable<SceneConfig>)_engine.Config.Scenes,
                 folder = _engine.Config.RecordingsFolder, monitor = _engine.Config.Video.MonitorIndex,
                 fps = _engine.Config.Video.Framerate.ToString(CultureInfo.InvariantCulture),
                 encoder = _engine.Config.Video.Encoder, bitrate = _engine.Config.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture),
@@ -707,10 +721,18 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrWhiteSpace(g.Process)) { error = $"\"{g.Name}\" needs a process name."; return false; }
         }
+        if (_scenes.Any(sc => string.IsNullOrWhiteSpace(sc.Name))) { error = "Every scene needs a name."; return false; }
+        var dup = _scenes.GroupBy(sc => sc.Name.Trim(), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        if (dup != null) { error = $"Two scenes are called \"{dup.Key}\". Give each a different name."; return false; }
+        foreach (var h in _hotkeys.Where(h => h.Action == "scene"))
+        {
+            if (!_scenes.Any(sc => sc.Name == h.Scene)) { error = $"Hotkey {h.Keys} switches to a scene that doesn't exist. Pick one on the Hotkeys page."; return false; }
+        }
 
         _draft.Games = _games.ToList();
         _draft.AudioTracks = _tracks.ToList();
         _draft.Hotkeys = _hotkeys.ToList();
+        _draft.Scenes = _scenes.ToList();
         _draft.RecordingsFolder = FolderBox.Text.Trim();
         _draft.Video.MonitorIndex = Math.Max(0, MonitorBox.SelectedIndex);
         _draft.Video.Framerate = fps;
@@ -900,9 +922,12 @@ public partial class MainWindow : Window
         foreach (var d in new[] { "Game (Elgato Virtual Audio)", "Voice Chat (Elgato Virtual Audio)", "Music (Elgato Virtual Audio)", "Microphone (Elgato Wave XLR)" })
             DeviceNames.Add(d);
 
+        LoadSampleScenes();
+        ShowActiveScene("Bodycam");
+
         foreach (var line in new[]
                  {
-                     "21:02:11 [INFO] GameChanger v0.3.0 started.",
+                     "21:02:11 [INFO] GameChanger v0.4.0 started.",
                      "21:02:11 [INFO] Watching for: FiveM (FiveM_*GTAProcess), Rocket League (RocketLeague)",
                      "21:05:40 [INFO] FiveM detected.",
                      "21:05:41 [ OK ] Recording \"FiveM\"",

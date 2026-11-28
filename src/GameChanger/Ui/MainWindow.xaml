@@ -31,6 +31,10 @@
                             <TextBlock x:Name="StatusTimer" Text="" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,0"
                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" Visibility="Collapsed" />
                             <TextBlock x:Name="StatusDetail" Text="" Style="{StaticResource Subtle}" FontSize="12" Margin="0,6,0,0" />
+                            <StackPanel x:Name="ActiveScenePanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;" FontSize="12" Margin="0,0,6,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="ActiveSceneText" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="180" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -89,6 +93,12 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Margin="0,0,14,0" />
                             <TextBlock Text="Sessions" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem Tag="scenes">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;" Margin="0,0,14,0" />
+                            <TextBlock Text="Scenes" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="games">
@@ -206,6 +216,8 @@
                                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" ToolTip="{Binding Path}">
                                         <Border.ContextMenu>
                                             <ContextMenu>
+                                                <MenuItem Header="Export with overlays..." Click="ClipExport_Click" />
+                                                <Separator />
                                                 <MenuItem Header="Play" Click="ClipPlay_Click" />
                                                 <MenuItem Header="Show in folder" Click="ClipShow_Click" />
                                                 <MenuItem Header="Copy file path" Click="ClipCopy_Click" />
@@ -305,6 +317,163 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+
+
+                <!-- ===== Scenes ===== -->
+                <DockPanel x:Name="ScenesPage" Margin="32,24,32,20" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Top">
+                        <DockPanel>
+                            <Button x:Name="PopOutButton" DockPanel.Dock="Right" VerticalAlignment="Center" Click="PopOut_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8A7;" FontSize="14" Margin="0,0,8,0" />
+                                    <TextBlock Text="Pop out preview" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Style="{StaticResource PageTitle}" Text="Scenes" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource PageSubtitle}" Margin="0,4,0,16"
+                                   Text="Layouts of HTML pages and images. They're added when you export a clip, so recordings stay clean. Switch scenes while playing with a hotkey; export uses the scene you had on at each moment." />
+                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="290" />
+                            <ColumnDefinition Width="20" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- left: scenes + sources -->
+                        <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource Card}" Padding="14" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Button DockPanel.Dock="Right" Click="AddScene_Click" ToolTip="Add scene" Padding="8,4">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="12" />
+                                            </Button>
+                                            <TextBlock Text="Scenes" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        </DockPanel>
+                                        <ListBox x:Name="ScenesList" MaxHeight="170" Background="Transparent" BorderThickness="0" SelectionChanged="ScenesList_SelectionChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}" />
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <TextBlock x:Name="NoScenesText" Style="{StaticResource Subtle}" FontSize="12" Margin="0,4,0,4"
+                                                   Text="No scenes yet. Click + to make one." />
+                                        <StackPanel x:Name="SceneEditPanel">
+                                            <TextBlock Text="Name" Style="{StaticResource ColumnHeader}" Margin="0,10,0,4" />
+                                            <TextBox x:Name="SceneNameBox" TextChanged="SceneName_TextChanged" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                <Button x:Name="UseSceneButton" Style="{DynamicResource AccentButtonStyle}" Content="Use this scene" Margin="0,0,8,0" Click="UseScene_Click" />
+                                                <Button Click="DeleteScene_Click" ToolTip="Delete scene">
+                                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="14" />
+                                                </Button>
+                                            </StackPanel>
+                                            <TextBlock x:Name="SceneActiveHint" Style="{StaticResource Subtle}" FontSize="12" Margin="0,8,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="SourcesCard" Style="{StaticResource Card}" Padding="14">
+                                    <StackPanel>
+                                        <TextBlock Text="Sources" FontWeight="SemiBold" Margin="0,0,0,4" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        <TextBlock Style="{StaticResource Subtle}" FontSize="12" Margin="0,0,0,8" Text="Lower in the list = drawn on top." />
+                                        <ListBox x:Name="SourcesList" MaxHeight="220" Background="Transparent" BorderThickness="0" SelectionChanged="SourcesList_SelectionChanged">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <CheckBox IsChecked="{Binding Visible}" MinWidth="0" Margin="0,0,4,0" Click="SourceVisible_Click" ToolTip="Show" />
+                                                        <TextBlock FontSize="14" Margin="0,0,8,0">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Icon}">
+                                                                    <Setter Property="Text" Value="&#xEB9F;" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Type}" Value="html">
+                                                                            <Setter Property="Text" Value="&#xE774;" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="170" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <WrapPanel Margin="0,10,0,0">
+                                            <Button Margin="0,0,6,6" Click="AddHtml_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE774;" FontSize="12" Margin="0,0,6,0" />
+                                                    <TextBlock Text="HTML file" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Margin="0,0,6,6" Click="AddImage_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource Icon}" Text="&#xEB9F;" FontSize="12" Margin="0,0,6,0" />
+                                                    <TextBlock Text="Image" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Margin="0,0,6,6" Click="SourceUp_Click" ToolTip="Move down a layer">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70E;" FontSize="12" />
+                                            </Button>
+                                            <Button Margin="0,0,6,6" Click="SourceDown_Click" ToolTip="Move up a layer">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="12" />
+                                            </Button>
+                                            <Button Margin="0,0,6,6" Click="RemoveSource_Click" ToolTip="Remove source">
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="12" />
+                                            </Button>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- right: preview + selected source -->
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid>
+                                <ContentControl x:Name="PreviewSlot" />
+                                <TextBlock x:Name="PreviewPoppedText" Style="{StaticResource Subtle}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Text="The preview is open in its own window." Visibility="Collapsed" />
+                            </Grid>
+                            <Border x:Name="SourcePanel" Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,12,0,0" Visibility="Collapsed">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Name" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="SourceNameBox" TextChanged="SourceName_TextChanged" />
+                                        <TextBlock Text="File" Style="{StaticResource ColumnHeader}" Margin="0,10,0,4" />
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Change" Margin="8,0,0,0" Click="ChangeSourceFile_Click" />
+                                            <TextBlock x:Name="SourcePathText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Opacity" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />
+                                        <Slider x:Name="OpacitySlider" Minimum="0.05" Maximum="1" ValueChanged="Opacity_ValueChanged" />
+                                        <StackPanel x:Name="FpsRow" Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="Redraws per second" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <TextBox x:Name="SourceFpsBox" Width="60" TextChanged="SourceFps_TextChanged" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <Button Content="Fill frame" Margin="0,0,8,0" Click="FillFrame_Click" />
+                                            <Button Content="Center" Click="CenterSource_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </Grid>
                 </DockPanel>
 
@@ -464,7 +633,7 @@
                                                 <ColumnDefinition Width="16" />
                                                 <ColumnDefinition Width="170" />
                                                 <ColumnDefinition Width="16" />
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="170" />
                                                 <ColumnDefinition Width="16" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -483,6 +652,7 @@
                                                 <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding Action}" HorizontalAlignment="Stretch">
                                                     <ComboBoxItem Tag="clip" Content="Save a clip" />
                                                     <ComboBoxItem Tag="marker" Content="Add a marker" />
+                                                    <ComboBoxItem Tag="scene" Content="Switch scene" />
                                                 </ComboBox>
                                             </StackPanel>
                                             <StackPanel Grid.Column="4">
@@ -492,11 +662,29 @@
                                                             <DataTrigger Binding="{Binding Action}" Value="marker">
                                                                 <Setter Property="Visibility" Value="Hidden" />
                                                             </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Action}" Value="scene">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
                                                 </StackPanel.Style>
                                                 <TextBlock Text="Clip length (sec)" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />
                                                 <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="4">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Action}" Value="scene">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Text="Scene" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />
+                                                <ComboBox SelectedItem="{Binding Scene}" HorizontalAlignment="Stretch"
+                                                          ItemsSource="{Binding DataContext.SceneNames, RelativeSource={RelativeSource AncestorType=Window}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="6">
                                                 <TextBlock Text="Label (optional)" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />

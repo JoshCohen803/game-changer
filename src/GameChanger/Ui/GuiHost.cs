@@ -170,7 +170,22 @@ internal static class GuiHost
                 new HotkeyConfig { Keys = "Ctrl+Alt+F10", Action = "clip", Seconds = 120 },
                 new HotkeyConfig { Keys = "Ctrl+Alt+F11", Action = "clip", Seconds = 300 },
                 new HotkeyConfig { Keys = "Ctrl+Alt+F8", Action = "marker", Label = "moment" },
+                new HotkeyConfig { Keys = "Ctrl+Alt+F7", Action = "scene", Scene = "Bodycam" },
             },
+            Scenes =
+            {
+                new SceneConfig
+                {
+                    Name = "Bodycam",
+                    Sources =
+                    {
+                        new SourceConfig { Type = "html", Name = "Axon overlay", Path = @"C:\Overlays\axon.html", X = 0, Y = 0, Width = 1, Height = 1 },
+                        new SourceConfig { Type = "image", Name = "Badge", Path = @"C:\Overlays\badge.png", X = 0.03, Y = 0.72, Width = 0.12, Height = 0.213 },
+                    },
+                },
+                new SceneConfig { Name = "Clean" },
+            },
+            ActiveScene = "Bodycam",
         };
         var configPath = Path.Combine(temp, "config.json");
         ConfigStore.Save(config, configPath);
@@ -204,6 +219,136 @@ internal static class GuiHost
         app.Run();
         return exitCode;
     }
+
+    /// <summary>
+    /// CI end-to-end check of overlay export: makes a test clip, a body-cam style HTML page with a
+    /// ticking clock, and an image; exports with a scene switch at 3 s; saves frames to look at.
+    /// </summary>
+    public static int SelfTestExport(string folder)
+    {
+        var app = CreateApp();
+        var exitCode = 1;
+        Directory.CreateDirectory(folder);
+        var report = new System.Text.StringBuilder();
+
+        app.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                var ffmpeg = Recording.Ffmpeg.Locate(new AppConfig()) ?? throw new InvalidOperationException("ffmpeg.exe not found");
+                var temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"gc_selftest_{Guid.NewGuid():N}")).FullName;
+                var clip = Path.Combine(temp, "2026-01-01_12-00-00_Test_6s.mp4");
+                var make = await Recording.Ffmpeg.RunAsync(ffmpeg, new[]
+                {
+                    "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                    "-t", "6", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", clip,
+                });
+                if (make.ExitCode != 0) throw new InvalidOperationException("Couldn't make test clip: " + make.StdErr);
+
+                var html = Path.Combine(temp, "bodycam.html");
+                File.WriteAllText(html, TestPage);
+                var logo = Path.Combine(temp, "logo.png");
+                SavePng(logo, 200, 200, dc => dc.DrawEllipse(System.Windows.Media.Brushes.OrangeRed,
+                    new System.Windows.Media.Pen(System.Windows.Media.Brushes.White, 10), new Point(100, 100), 90, 90));
+
+                new Recording.ClipInfo
+                {
+                    Game = "Test",
+                    StartedAtUtc = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
+                    LengthSeconds = 6,
+                    Scenes = { new Recording.SceneMark { At = 0, Scene = "Bodycam" }, new Recording.SceneMark { At = 3, Scene = "Logo" } },
+                }.Save(clip);
+
+                var config = new AppConfig
+                {
+                    Video = { BitrateKbps = 4000 },
+                    Scenes =
+                    {
+                        new SceneConfig { Name = "Bodycam", Sources = { new SourceConfig { Type = "html", Name = "bodycam", Path = html, Width = 1, Height = 1, Fps = 5 } } },
+                        new SceneConfig { Name = "Logo", Sources = { new SourceConfig { Type = "image", Name = "logo", Path = logo, X = 0.03, Y = 0.7, Width = 0.15, Height = 0.2667 } } },
+                    },
+                    ActiveScene = "Bodycam",
+                };
+
+                // Raw HTML capture: is the background transparent?
+                using (var r = await Overlay.HtmlRenderer.CreateAsync(1280, 720, new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc)))
+                {
+                    await r.LoadAsync(html);
+                    await r.AdvanceAsync(2000);
+                    var png = await r.CaptureAsync();
+                    File.WriteAllBytes(Path.Combine(folder, "html-capture.png"), png);
+                    var frame = System.Windows.Media.Imaging.BitmapFrame.Create(new MemoryStream(png));
+                    var conv = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Bgra32, null, 0);
+                    var px = new byte[4];
+                    conv.CopyPixels(new Int32Rect(10, conv.PixelHeight - 10, 1, 1), px, 4, 0);
+                    report.AppendLine($"HTML capture {conv.PixelWidth}x{conv.PixelHeight}, corner pixel BGRA = {px[0]},{px[1]},{px[2]},{px[3]} (alpha 0 = transparent)");
+                }
+
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var output = await Overlay.OverlayExporter.ExportAsync(config, ffmpeg, clip, null, null, encoderOverride: "libx264")
+                             ?? throw new InvalidOperationException("Export returned nothing");
+                report.AppendLine($"Export took {sw.Elapsed.TotalSeconds:F1}s -> {Path.GetFileName(output)} ({new FileInfo(output).Length / 1024} KB)");
+
+                foreach (var t in new[] { "0.5", "1.5", "2.5", "4.5" })
+                {
+                    await Recording.Ffmpeg.RunAsync(ffmpeg, new[]
+                    {
+                        "-hide_banner", "-loglevel", "error", "-y", "-ss", t, "-i", output, "-frames:v", "1",
+                        Path.Combine(folder, $"export-at-{t}s.png"),
+                    });
+                }
+                var streams = await Recording.Ffmpeg.RunAsync(ffmpeg, new[] { "-hide_banner", "-i", output });
+                report.AppendLine(string.Join(Environment.NewLine, streams.StdErr.Split('\n').Where(l => l.Contains("Stream") || l.Contains("Duration")).Select(l => l.Trim())));
+                exitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("FAILED: " + ex);
+            }
+            finally
+            {
+                File.WriteAllText(Path.Combine(folder, "selftest.txt"), report.ToString());
+                app.Shutdown();
+            }
+        });
+        app.Run();
+        return exitCode;
+    }
+
+    private static void SavePng(string path, int w, int h, Action<System.Windows.Media.DrawingContext> draw)
+    {
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen()) draw(dc);
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
+
+    /// <summary>A body-cam style overlay like Josh's: a clock driven by setInterval and new Date().</summary>
+    private const string TestPage = """
+        <!doctype html><html><head><meta charset="utf-8"><style>
+        html,body{margin:0;background:transparent;overflow:hidden}
+        #box{position:absolute;top:4vh;right:3vw;font:700 4.5vh Consolas,monospace;color:#fff;text-align:right;text-shadow:0 0 6px #000}
+        </style></head><body><div id="box"><div id="t"></div><div>AXON BODY 3 X6031234A</div><div id="c"></div></div>
+        <script>
+        const pad = n => String(n).padStart(2, '0');
+        let ticks = 0;
+        function draw() {
+          const d = new Date();
+          document.getElementById('t').textContent =
+            d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' +
+            pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' UTC';
+          document.getElementById('c').textContent = 'interval ticks: ' + ticks;
+        }
+        setInterval(() => { ticks++; draw(); }, 1000);
+        draw();
+        </script></body></html>
+        """;
 
     private static string ConfigPathFrom(string[] args)
     {

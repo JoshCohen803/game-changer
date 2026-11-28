@@ -33,6 +33,10 @@ public sealed class Engine : IAsyncDisposable
     /// <summary>Recording started or stopped.</summary>
     public event Action? StateChanged;
     public event Action<string>? ClipSaved;
+    /// <summary>The active scene changed.</summary>
+    public event Action<string>? SceneChanged;
+
+    public string ActiveScene => Config.ActiveScene;
 
     public Engine(AppConfig config, string configPath)
     {
@@ -40,9 +44,16 @@ public sealed class Engine : IAsyncDisposable
         ConfigPath = configPath;
     }
 
+    private void EnsureActiveScene()
+    {
+        if (Config.Scenes.Count == 0) Config.ActiveScene = "";
+        else if (!Config.Scenes.Any(s => s.Name == Config.ActiveScene)) Config.ActiveScene = Config.Scenes[0].Name;
+    }
+
     /// <summary>Starts hotkeys, the game watcher and the hourly retention job.</summary>
     public void Start()
     {
+        EnsureActiveScene();
         FfmpegPath = Ffmpeg.Locate(Config);
         if (FfmpegPath is null)
             Log.Error("ffmpeg.exe not found. It ships in the \"tools\" folder next to GameChanger.exe; re-download the release zip if it's missing.");
@@ -56,7 +67,10 @@ public sealed class Engine : IAsyncDisposable
     /// <summary>Saves new settings and applies them. A recording in progress keeps going; new video/audio settings apply to the next one.</summary>
     public async Task ApplyConfigAsync(AppConfig config)
     {
+        // The active scene is switched live (hotkeys, buttons), so keep the current one unless it was removed.
+        config.ActiveScene = Config.ActiveScene;
         Config = config;
+        EnsureActiveScene();
         ConfigStore.Save(config, ConfigPath);
         FfmpegPath = Ffmpeg.Locate(Config);
 
@@ -103,6 +117,7 @@ public sealed class Engine : IAsyncDisposable
             }
             _session = SessionRecorder.Start(Config, FfmpegPath, name);
             _sessionIsManual = manual;
+            _session.LogScene(Config.ActiveScene);
         }
         catch (Exception ex)
         {
@@ -159,8 +174,30 @@ public sealed class Engine : IAsyncDisposable
         Beep();
     }
 
+    /// <summary>Makes a scene active, logs it on the running session's timeline, and remembers it.</summary>
+    public void SwitchScene(string name)
+    {
+        var scene = Config.Scenes.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (scene is null)
+        {
+            Log.Warn($"Scene \"{name}\" doesn't exist.");
+            return;
+        }
+        if (Config.ActiveScene == scene.Name) return;
+        Config.ActiveScene = scene.Name;
+        try { ConfigStore.Save(Config, ConfigPath); } catch (Exception ex) { Log.Warn($"Couldn't save active scene: {ex.Message}"); }
+        _session?.LogScene(scene.Name);
+        Log.Ok($"Scene: {scene.Name}");
+        SceneChanged?.Invoke(scene.Name);
+    }
+
     private void OnHotkey(HotkeyConfig h)
     {
+        if (h.Action.Equals("scene", StringComparison.OrdinalIgnoreCase))
+        {
+            SwitchScene(h.Scene);
+            return;
+        }
         if (h.Action.Equals("marker", StringComparison.OrdinalIgnoreCase))
             AddMarker(string.IsNullOrWhiteSpace(h.Label) ? "marker" : h.Label);
         else if (h.Action.Equals("clip", StringComparison.OrdinalIgnoreCase))

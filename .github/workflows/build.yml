@@ -66,31 +66,6 @@ jobs:
           --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:Version=${{ steps.v.outputs.build }} -o publish
 
-      - name: Screenshots (design check)
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $shots = Join-Path $pwd "shots"
-          New-Item -ItemType Directory $shots -Force | Out-Null
-          $p = Start-Process publish/GameChanger.exe -ArgumentList '--screenshot', "`"$shots`"" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "::warning::Screenshot run timed out" }
-          Write-Host "Screenshot run exit code: $($p.ExitCode)"
-          if (Test-Path "$shots/error.txt") { Write-Host "::warning::UI error during screenshots"; Get-Content "$shots/error.txt" }
-          Get-ChildItem $shots | Format-Table Name, Length
-
-          Set-Content "$shots/README.md" "Screenshots from run $env:GITHUB_RUN_NUMBER ($env:GITHUB_SHA)."
-          Push-Location $shots
-          git init -q
-          git checkout -q -b screenshots
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A
-          git commit -qm "Screenshots for $env:GITHUB_SHA"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screenshots
-          Pop-Location
-
       - name: Bundle FFmpeg
         shell: pwsh
         env:
@@ -129,6 +104,38 @@ jobs:
           if ($filters -notmatch 'ddagrab') { throw "Bundled FFmpeg has no ddagrab screen capture" }
           if ($encoders -notmatch 'hevc_nvenc') { throw "Bundled FFmpeg has no hevc_nvenc encoder" }
           & publish/tools/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+
+      - name: Screenshots (design check)
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $shots = Join-Path $pwd "shots"
+          New-Item -ItemType Directory $shots -Force | Out-Null
+          $p = Start-Process publish/GameChanger.exe -ArgumentList '--screenshot', "`"$shots`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "::warning::Screenshot run timed out" }
+          Write-Host "Screenshot run exit code: $($p.ExitCode)"
+          if (Test-Path "$shots/error.txt") { Write-Host "::warning::UI error during screenshots"; Get-Content "$shots/error.txt" }
+
+          # End-to-end overlay export test (HTML clock replay + image + scene switch)
+          $p2 = Start-Process publish/GameChanger.exe -ArgumentList '--selftest-export', "`"$shots\export`"" -PassThru
+          if (-not $p2.WaitForExit(300000)) { $p2.Kill(); Write-Host "::warning::Export self-test timed out" }
+          Write-Host "Export self-test exit code: $($p2.ExitCode)"
+          if (Test-Path "$shots/export/selftest.txt") { Get-Content "$shots/export/selftest.txt" }
+          if ($p2.ExitCode -ne 0) { Write-Host "::warning::Export self-test failed" }
+          Get-ChildItem $shots -Recurse | Format-Table FullName, Length
+
+          Set-Content "$shots/README.md" "Screenshots from run $env:GITHUB_RUN_NUMBER ($env:GITHUB_SHA)."
+          Push-Location $shots
+          git init -q
+          git checkout -q -b screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Screenshots for $env:GITHUB_SHA"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screenshots
+          Pop-Location
 
       - name: Package
         shell: pwsh

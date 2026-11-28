@@ -102,6 +102,18 @@ public static class ClipSaver
             if (!string.IsNullOrWhiteSpace(result.StdErr))
                 Log.Warn($"Clip saved with FFmpeg warnings: {result.StdErr.Trim()}");
 
+            try
+            {
+                new ClipInfo
+                {
+                    Game = session.GameName,
+                    StartedAtUtc = session.StartedAtUtc.AddSeconds(windowStart),
+                    LengthSeconds = length,
+                    Scenes = SceneLog.Slice(SceneLog.Load(session.Folder), windowStart, length),
+                }.Save(output);
+            }
+            catch (Exception ex) { Log.Warn($"Couldn't write clip info: {ex.Message}"); }
+
             var mb = new FileInfo(output).Length / 1024.0 / 1024.0;
             Log.Ok($"Clip saved: {Path.GetFileName(output)} ({length:F0}s, {mb:F0} MB)");
             return output;

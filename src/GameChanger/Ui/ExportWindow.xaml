@@ -1,0 +1,38 @@
+<Window x:Class="GameChanger.Ui.ExportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Export with overlays" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+    <StackPanel Margin="24">
+        <TextBlock Text="Export with overlays" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+        <TextBlock x:Name="ClipName" Style="{StaticResource Subtle}" Margin="0,4,0,18" TextTrimming="CharacterEllipsis" />
+
+        <StackPanel x:Name="OptionsPanel">
+            <RadioButton x:Name="AsRecordedOption" GroupName="Scene" IsChecked="True" Margin="0,0,0,4">
+                <StackPanel>
+                    <TextBlock Text="Scenes as recorded" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <TextBlock x:Name="AsRecordedHint" Style="{StaticResource Subtle}" FontSize="12" />
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="OneSceneOption" GroupName="Scene" Margin="0,8,0,4">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="Use one scene:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <ComboBox x:Name="SceneBox" Width="220" SelectionChanged="SceneBox_SelectionChanged" />
+                </StackPanel>
+            </RadioButton>
+            <TextBlock Style="{StaticResource Subtle}" FontSize="12" Margin="0,14,0,0"
+                       Text="Saves a new copy next to the clip. HTML pages show the time the clip was recorded." />
+        </StackPanel>
+
+        <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,4,0,0">
+            <ProgressBar x:Name="Bar" Height="6" Maximum="1" Margin="0,0,0,8" />
+            <TextBlock x:Name="StatusText" Style="{StaticResource Subtle}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button x:Name="ShowButton" Content="Show in folder" Margin="0,0,8,0" Visibility="Collapsed" Click="Show_Click" />
+            <Button x:Name="CloseButton" Content="Cancel" Margin="0,0,8,0" Click="Close_Click" />
+            <Button x:Name="ExportButton" Content="Export" Style="{DynamicResource AccentButtonStyle}" Click="Export_Click" />
+        </StackPanel>
+    </StackPanel>
+</Window>

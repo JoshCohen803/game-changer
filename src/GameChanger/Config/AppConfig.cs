@@ -18,6 +18,10 @@ public sealed class AppConfig
     /// <summary>How long the game must be gone before the session stops.</summary>
     public int GameExitGraceSeconds { get; set; } = 5;
     public UpdateConfig Updates { get; set; } = new();
+    /// <summary>Overlay layouts. Overlays are added when a clip is exported, not burned into recordings.</summary>
+    public List<SceneConfig> Scenes { get; set; } = new();
+    /// <summary>The scene in use now; switching (hotkey, Stream Deck, button) is logged on the session timeline.</summary>
+    public string ActiveScene { get; set; } = "";
 
     public string ResolvedRecordingsFolder => Environment.ExpandEnvironmentVariables(RecordingsFolder);
     public string SessionsFolder => Path.Combine(ResolvedRecordingsFolder, "sessions");
@@ -97,6 +101,15 @@ public sealed class HotkeyConfig : System.ComponentModel.INotifyPropertyChanged
         set { _action = value; PropertyChanged?.Invoke(this, new(nameof(Action))); }
     }
 
+    private string _scene = "";
+
+    /// <summary>For the "scene" action: which scene to switch to.</summary>
+    public string Scene
+    {
+        get => _scene;
+        set { _scene = value; PropertyChanged?.Invoke(this, new(nameof(Scene))); }
+    }
+
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     /// <summary>Clip length for the "clip" action.</summary>
     public int Seconds { get; set; } = 30;
@@ -114,4 +127,30 @@ public sealed class UpdateConfig
     public string GitHubToken { get; set; } = "";
     /// <summary>How many previous versions to keep for reverting.</summary>
     public int KeepVersions { get; set; } = 3;
+}
+
+public sealed class SceneConfig
+{
+    public string Name { get; set; } = "Scene";
+    public List<SourceConfig> Sources { get; set; } = new();
+}
+
+public sealed class SourceConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "";
+    /// <summary>"html" (a local page; its clock is replayed at recording time) or "image".</summary>
+    public string Type { get; set; } = "image";
+    public string Path { get; set; } = "";
+    public bool Visible { get; set; } = true;
+    /// <summary>Position and size as fractions of the video frame (0..1), so layouts work at any resolution.</summary>
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; } = 1;
+    public double Height { get; set; } = 1;
+    public double Opacity { get; set; } = 1;
+    /// <summary>HTML only: how many times per second the page is redrawn in an export. 5 is plenty for a clock.</summary>
+    public int Fps { get; set; } = 5;
+
+    public bool IsHtml => Type.Equals("html", StringComparison.OrdinalIgnoreCase);
 }
