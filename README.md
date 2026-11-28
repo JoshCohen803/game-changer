@@ -17,7 +17,7 @@ A Windows game recorder in the style of Medal. It records your whole game sessio
 
 ## Setup
 
-1. **Get the app.** Download `GameChanger-win-x64.zip` from [Releases](../../releases), or the latest build artifact from [Actions](../../actions). Unzip it anywhere, e.g. `C:\Tools\GameChanger`. It's self-contained, so no .NET install is needed.
+1. **Get the app.** Download `GameChanger-win-x64.zip` from [Releases](../../releases) (or a test build from [Actions](../../actions)). Unzip it anywhere, e.g. `C:\Tools\GameChanger`. It's self-contained, so no .NET install is needed.
 2. **Get FFmpeg** (6.1 or newer, a "full" build). Either run `winget install Gyan.FFmpeg` (puts it on PATH), or put `ffmpeg.exe` in the `tools` folder next to `GameChanger.exe`.
 3. Open a terminal in that folder and run:
 
@@ -68,19 +68,16 @@ Add `--config <path>` to use another config file, and `--force` to update while 
 
 ## Updates and reverting
 
-- Releases come from this repo's GitHub Releases. Each needs a `GameChanger-win-x64.zip` asset, which the workflow builds automatically when you push a `v*` tag.
+- Releases come from this repo's GitHub Releases. Each has a `GameChanger-win-x64.zip` asset (and a `.sha256`), which GitHub Actions builds and publishes.
 - `update install` saves the running exe as `versions\GameChanger-<old version>.exe`, then puts the new one in place. `config.json` and recordings are never touched.
 - `update revert` swaps the most recently saved version back in. The version you're leaving is saved too, so a revert can be undone. The last 3 versions are kept (`updates.keepVersions`).
-- If the repo is private, set `updates.gitHubToken` (a fine-grained token with read access to Contents) or the `GAMECHANGER_GITHUB_TOKEN` environment variable.
+- The repo is public, so no token is needed. If it's ever made private, set `updates.gitHubToken` (a fine-grained token with read access to Contents) or the `GAMECHANGER_GITHUB_TOKEN` environment variable.
 
 ### Publishing a release
 
-```
-git tag v0.1.1
-git push origin v0.1.1
-```
+Releases are published by GitHub Actions (`.github/workflows/build.yml`): when `main` holds a `<Version>` (in `src/GameChanger/GameChanger.csproj`) that has no release yet, it builds and publishes release `vX.Y.Z` with the notes from `build/notes/X.Y.Z.md`. Every release also gets an entry at the top of `CHANGELOG.md`.
 
-GitHub Actions builds the exe and attaches the zip to a new release. A tag with a dash (`v0.2.0-beta1`) becomes a pre-release, which users only get with `includePrereleases: true`.
+To release: bump `<Version>`, add `build/notes/X.Y.Z.md` and a CHANGELOG entry, push to `main`. A version with a dash (`0.2.0-beta1`) becomes a pre-release, which users only get with `includePrereleases: true`. Pushes that don't change the version just build (download from Actions).
 
 ## Files
 
