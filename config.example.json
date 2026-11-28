@@ -29,10 +29,9 @@
   ],
 
   // Recording starts when one of these processes is running and stops when it closes.
-  // Process name without .exe; * and ? wildcards work.
-  "games": [
-    { "name": "FiveM", "process": "FiveM_*GTAProcess" }
-  ],
+  // Easiest: add them in the app (Games & apps tab). Process name without .exe; * and ? wildcards work.
+  // Example: { "name": "FiveM", "process": "FiveM_*GTAProcess" }
+  "games": [],
   "gameExitGraceSeconds": 5,
 
   // Hotkeys work while the game has focus. A Stream Deck "Hotkey" action can send these.

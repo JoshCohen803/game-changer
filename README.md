@@ -2,39 +2,41 @@
 
 A Windows game recorder in the style of Medal. It records your whole game session to disk while the game runs, saves clips from a hotkey or Stream Deck, gives each audio source (game, Discord, mic) its own track, and updates itself from GitHub Releases.
 
-**v0.1.0 is the Phase 1 function check:** a console app that proves capture, multi-track audio, clipping and updates work on real hardware. The library UI, editor and Google Drive upload come in later phases.
+**Status (v0.2):** recording, clipping, a tray icon and a window for clips, sessions and settings. The editor and Google Drive upload come in later phases.
 
-## What works in v0.1.0
+## What it does
 
-- Auto-records when a configured game starts (FiveM by default) and stops when it closes
-- Captures the monitor with Desktop Duplication (FFmpeg `ddagrab`) and encodes on the GPU (NVENC). Nothing is injected into the game.
-- Writes the session as 30-second MKV segments (crash-safe)
-- One audio track per device. Works with Wave Link's virtual outputs (Game, Voice Chat, Music, etc.) and your mic.
-- Global hotkeys: save the last 30 s / 2 min / 5 min, or drop a marker. Clips are made by joining segments with no video re-encode.
-- Clips are MP4s with a mixed stereo track first (so Drive and Discord play sound) and each separate track after it
-- FFmpeg bundled; no separate install
-- Retention: deletes session footage after N days. Clips are kept, and a `keep` file protects a session.
-- Updates: check, install the latest or a specific version, and revert
+- Records automatically while a game or app you pick is running, and stops when it closes
+- Captures the monitor with Desktop Duplication (FFmpeg `ddagrab`) and encodes on the GPU (NVENC); nothing is injected into the game
+- Saves the session as 30-second MKV segments (crash-safe)
+- One audio track per device: works with Wave Link's virtual outputs (Game, Voice Chat, Music, ...) and your mic
+- Hotkeys (and Stream Deck hotkey buttons) save the last 30 s / 2 min / 5 min or drop a marker; clips are made without re-encoding video
+- Clips are MP4s with a mixed stereo track first (so Drive/Discord play sound) and each separate track after it
+- Tray icon with Record now / Save clip, and a "clip saved" notification
+- Window with Clips, Sessions, Games & apps, Audio, Hotkeys and Settings tabs
+- Deletes session footage after N days (clips are kept; mark a session Keep to protect it)
+- Updates itself from GitHub Releases, with "go back to previous version"
+- FFmpeg bundled; nothing else to install
 
 ## Install
 
 1. Download `GameChanger-win-x64.zip` from [Releases](../../releases).
 2. Unzip it to a folder you'll keep, e.g. `C:\Tools\GameChanger`.
 3. Double-click `GameChanger.exe`.
+4. On the **Games & apps** tab, start your game and click **Add a running app...** (or **Browse for .exe...**). Click **Save**.
+5. On the **Audio** tab, check each track's device (defaults are Wave Link Game, Voice Chat and the Wave XLR mic). Click **Save**.
 
-That's it. FFmpeg is included (in `tools\`), and the first run creates `config.json` with defaults for Wave Link (Game, Voice Chat) and the Wave XLR mic. If a device name doesn't match, that track is skipped and a warning says which one; run `GameChanger devices` to see the exact names and edit `config.json`.
-
-Windows SmartScreen may warn the first time because the exe isn't code-signed: click **More info -> Run anyway**.
+FFmpeg is included in `tools\`. Windows SmartScreen may warn the first time because the exe isn't code-signed: click **More info -> Run anyway**. Turn on **Start GameChanger with Windows** in Settings to have it always ready in the tray.
 
 ## Function check (Phase 1 test list)
 
 | # | Test | How | Pass when |
 |---|------|-----|-----------|
 | 1 | Checks | `GameChanger check` | All lines are green |
-| 2 | Manual recording | `GameChanger record`, play a YouTube video plus talk for 1 min, press Enter | Session folder has `seg_*.mkv` files; they play in VLC with every audio track |
-| 3 | Clip | During `record`, press Ctrl+Alt+F9 | `clips\..._30s.mp4` appears in ~2 s; plays with sound in the Windows player |
+| 2 | Manual recording | Click **Record now**, play a YouTube video and talk for 1 min, click **Stop** | Session folder has `seg_*.mkv` files; they play in VLC with every audio track |
+| 3 | Clip | While recording, press Ctrl+Alt+F9 | `clips\..._30s.mp4` appears in ~2 s; plays with sound in the Windows player |
 | 4 | Separate tracks | Open the clip in VLC → Audio → Audio Track | Mix, Game, Discord, Mic are each selectable |
-| 5 | Auto start/stop | `GameChanger`, then launch FiveM, play, quit | Recording starts on launch and stops ~5 s after closing |
+| 5 | Auto start/stop | Add your game on Games & apps, launch it, play, quit | Recording starts on launch and stops ~5 s after closing |
 | 6 | 5-minute clip | In FiveM after 6+ min, press Ctrl+Alt+F11 | ~5-minute clip saves without stutter in game |
 | 7 | Performance | Play 30+ min while recording | No noticeable FPS drop |
 | 8 | A/V sync | Clap on mic near the end of a 1-hour session | Clap sound lines up with the video |
@@ -45,7 +47,8 @@ If something fails, check `ffmpeg.log` in the session folder and `gamechanger.lo
 ## Commands
 
 ```
-GameChanger                      watch for games, record automatically
+GameChanger                      open the app (tray + window)
+GameChanger run                  console mode: watch for games, record automatically
 GameChanger record [name]        record now; Enter or Ctrl+C stops
 GameChanger check                test FFmpeg, encoder, capture, audio, hotkeys
 GameChanger devices              list audio devices
@@ -85,12 +88,12 @@ To release: bump `<Version>`, add `build/notes/X.Y.Z.md` and a CHANGELOG entry, 
   gamechanger.log
 ```
 
-## Known limits in v0.1.0
+## Known limits
 
 - Captures a whole monitor, not a single window. Run games in borderless windowed for the most reliable capture.
 - Records at the monitor's native resolution. Use `video.extraFilter` to downscale (FFmpeg 8+ for `scale_d3d11`).
 - Audio tracks start when FFmpeg opens them, a fraction of a second apart. Test 8 measures whether a per-track offset setting is needed.
-- No webcam, UI, editor or Google Drive yet (Phases 2–5).
+- No webcam, editor or Google Drive yet.
 
 ## Building from source
 

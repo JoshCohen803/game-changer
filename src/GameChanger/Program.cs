@@ -1,21 +1,21 @@
 using GameChanger.Audio;
 using GameChanger.Config;
+using GameChanger.Core;
 using GameChanger.Input;
 using GameChanger.Recording;
-using GameChanger.Storage;
 using GameChanger.Update;
 using GameChanger.Util;
-using GameChanger.Watch;
 
 namespace GameChanger;
 
-public static class Program
+public static partial class Program
 {
     private const string Usage = """
         GameChanger v{0} - game session recorder and clipper
 
         Usage:
-          GameChanger                  Watch for your games and record automatically (same as "run")
+          GameChanger                  Open the app (tray icon + window)
+          GameChanger run              Console mode: watch for your games and record automatically
           GameChanger record [name]    Start recording right now; Enter or Ctrl+C stops
           GameChanger check            Test FFmpeg, GPU encoder, screen capture and audio devices
           GameChanger devices          List audio devices for config.json
@@ -31,23 +31,31 @@ public static class Program
           --config <path>              Use a different config file (default: config.json next to the exe)
         """;
 
-    public static async Task<int> Main(string[] args)
+    [STAThread]
+    public static int Main(string[] args)
     {
-        var code = await MainCore(args);
-        // Double-clicked (no arguments): keep the window open so errors can be read.
-        if (args.Length == 0 && code != 0 && !Console.IsInputRedirected)
+        // No command (just --tray / --config) opens the app; anything else is the command line.
+        var rest = new List<string>(args);
+        TakeOption(rest, "--config");
+        rest.RemoveAll(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
+        if (rest.Count == 0)
+            return Ui.GuiHost.Run(args);
+
+        ConsoleHost.Attach();
+        try
         {
-            Console.WriteLine();
-            Console.WriteLine("Press Enter to close.");
-            Console.ReadLine();
+            return MainCore(args).GetAwaiter().GetResult();
         }
-        return code;
+        finally
+        {
+            ConsoleHost.Detach();
+        }
     }
 
     private static async Task<int> MainCore(string[] args)
     {
         var list = args.ToList();
-        var configPath = TakeOption(list, "--config") ?? Path.Combine(AppContext.BaseDirectory, "config.json");
+        var configPath = TakeOption(list, "--config") ?? ConfigStore.DefaultPath;
         var force = list.Remove("--force");
         var command = list.Count > 0 ? list[0].ToLowerInvariant() : "run";
 
@@ -68,7 +76,11 @@ public static class Program
         }
 
         AppConfig config;
-        try { config = LoadOrCreateConfig(configPath); }
+        try
+        {
+            config = ConfigStore.LoadOrCreate(configPath, out var created);
+            if (created) Console.WriteLine($"Created {configPath} with default settings.");
+        }
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Config error in {configPath}: {ex.Message}");
@@ -82,8 +94,8 @@ public static class Program
         {
             return command switch
             {
-                "run" => await RunAsync(config, manualName: null),
-                "record" => await RunAsync(config, manualName: list.Count > 1 ? list[1] : "Manual"),
+                "run" => await RunAsync(config, configPath, manualName: null),
+                "record" => await RunAsync(config, configPath, manualName: list.Count > 1 ? list[1] : "Desktop"),
                 "check" => await CheckAsync(config),
                 "update" => await UpdateAsync(config, list.Skip(1).ToList(), force),
                 _ => Unknown(command),
@@ -102,127 +114,33 @@ public static class Program
         return 1;
     }
 
-    // ---------- run / record ----------
+    // ---------- run / record (console) ----------
 
-    private static async Task<int> RunAsync(AppConfig config, string? manualName)
+    private static async Task<int> RunAsync(AppConfig config, string configPath, string? manualName)
     {
-        var ffmpeg = Ffmpeg.Locate(config);
-        if (ffmpeg is null)
-        {
-            Log.Error("ffmpeg.exe not found. It ships in the \"tools\" folder next to GameChanger.exe; re-download the release zip if it's missing.");
-            return 1;
-        }
-
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
-        await using var app = new App(config, ffmpeg);
-        using var hotkeys = new GlobalHotkeys(config.Hotkeys, app.OnHotkey);
+        await using var engine = new Engine(config, configPath);
+        engine.Start();
+        if (engine.FfmpegPath is null) return 1;
 
-        Retention.Run(config);
         if (config.Updates.CheckOnStartup)
             _ = Task.Run(async () => { using var u = new Updater(config.Updates); await u.CheckInBackgroundAsync(); });
 
         if (manualName != null)
         {
-            await app.StartSessionAsync(manualName);
+            await engine.StartManualAsync(manualName);
             Log.Info("Press Enter or Ctrl+C to stop recording.");
             var enter = Task.Run(() => Console.ReadLine());
             await Task.WhenAny(enter, Task.Delay(Timeout.Infinite, cts.Token).ContinueWith(_ => { }));
         }
         else
         {
-            var watcher = new GameWatcher(config.Games, config.GameExitGraceSeconds);
-            watcher.GameStarted += g => app.StartSessionAsync(g.Name);
-            watcher.GameStopped += _ => app.StopSessionAsync();
-
-            using var retentionTimer = new Timer(_ => Retention.Run(config, app.ActiveFolder), null, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
             Log.Info("Running. Press Ctrl+C to quit.");
-            await watcher.RunAsync(cts.Token);
+            try { await Task.Delay(Timeout.Infinite, cts.Token); } catch (OperationCanceledException) { }
         }
-
-        await app.StopSessionAsync();
         return 0;
-    }
-
-    private sealed class App : IAsyncDisposable
-    {
-        private readonly AppConfig _config;
-        private readonly string _ffmpeg;
-        private readonly SemaphoreSlim _gate = new(1, 1);
-        private SessionRecorder? _session;
-
-        public App(AppConfig config, string ffmpeg)
-        {
-            _config = config;
-            _ffmpeg = ffmpeg;
-        }
-
-        public string? ActiveFolder => _session?.Folder;
-
-        public async Task StartSessionAsync(string name)
-        {
-            await _gate.WaitAsync();
-            try
-            {
-                if (_session != null) return;
-                _session = SessionRecorder.Start(_config, _ffmpeg, name);
-            }
-            catch (Exception ex)
-            {
-                Log.Error($"Couldn't start recording: {ex.Message}");
-            }
-            finally { _gate.Release(); }
-        }
-
-        public async Task StopSessionAsync()
-        {
-            await _gate.WaitAsync();
-            try
-            {
-                if (_session is null) return;
-                await _session.StopAsync(_config);
-                await _session.DisposeAsync();
-                _session = null;
-            }
-            finally { _gate.Release(); }
-        }
-
-        public void OnHotkey(HotkeyConfig h)
-        {
-            var session = _session;
-            if (session is null || session.HasExited)
-            {
-                Log.Warn($"{h.Keys}: not recording right now.");
-                return;
-            }
-
-            if (h.Action.Equals("marker", StringComparison.OrdinalIgnoreCase))
-            {
-                session.AddMarker(string.IsNullOrWhiteSpace(h.Label) ? "marker" : h.Label);
-                Log.Ok($"Marker added at {TimeSpan.FromSeconds(session.CurrentTimeSeconds):hh\\:mm\\:ss}");
-                Beep();
-                return;
-            }
-
-            if (h.Action.Equals("clip", StringComparison.OrdinalIgnoreCase))
-            {
-                session.AddMarker($"clip {h.Seconds}s");
-                Beep();
-                _ = ClipSaver.SaveAsync(_config, _ffmpeg, session, h.Seconds, h.Label);
-                return;
-            }
-
-            Log.Warn($"{h.Keys}: unknown action \"{h.Action}\".");
-        }
-
-        private void Beep()
-        {
-            if (!_config.BeepOnClip) return;
-            try { Console.Beep(1200, 90); } catch { /* no speaker */ }
-        }
-
-        public async ValueTask DisposeAsync() => await StopSessionAsync();
     }
 
     // ---------- check ----------
@@ -364,18 +282,6 @@ public static class Program
     }
 
     // ---------- helpers ----------
-
-    private static AppConfig LoadOrCreateConfig(string path)
-    {
-        if (!File.Exists(path))
-        {
-            var example = Path.Combine(AppContext.BaseDirectory, "config.example.json");
-            if (File.Exists(example)) File.Copy(example, path);
-            else File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new AppConfig(), AppConfig.JsonOptions));
-            Console.WriteLine($"Created {path} with default settings (edit it to change audio devices, games or hotkeys).");
-        }
-        return AppConfig.Load(path);
-    }
 
     private static string? TakeOption(List<string> args, string name)
     {
