@@ -2,11 +2,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using GameChanger.Config;
 using GameChanger.Core;
@@ -18,12 +20,40 @@ using NAudio.CoreAudioApi;
 
 namespace GameChanger.Ui;
 
-public sealed class ClipRow
+public sealed class ClipRow : INotifyPropertyChanged
 {
-    public string Name { get; init; } = "";
+    private ImageSource? _thumbnail;
+    private string _durationText = "";
+
     public string Path { get; init; } = "";
+    public string Title { get; init; } = "";
     public DateTime Saved { get; init; }
-    public string SizeText { get; init; } = "";
+    public long Bytes { get; init; }
+
+    public ImageSource? Thumbnail
+    {
+        get => _thumbnail;
+        set { _thumbnail = value; Changed(); }
+    }
+
+    public string DurationText
+    {
+        get => _durationText;
+        set { _durationText = value; Changed(); }
+    }
+
+    public string Subtitle => $"{Saved:MMM d, h:mm tt}  ·  {Bytes / 1024.0 / 1024:F0} MB";
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
+    /// <summary>"2026-11-28_19-41-12_FiveM_300s" -> "FiveM"</summary>
+    public static string TitleFrom(string fileName)
+    {
+        var parts = fileName.Split('_');
+        if (parts.Length >= 4) return string.Join(' ', parts[2..^1]);
+        return fileName;
+    }
 }
 
 public sealed class SessionRow
@@ -34,16 +64,18 @@ public sealed class SessionRow
     public string LengthText { get; init; } = "";
     public string SizeText { get; init; } = "";
     public bool Keep { get; init; }
+    public string StartedText => $"{Started:dddd, MMM d  ·  h:mm tt}";
 }
 
 public partial class MainWindow : Window
 {
     private readonly Engine _engine;
-    private readonly DispatcherTimer _statusTimer;
+    private readonly DispatcherTimer _timer;
     private AppConfig _draft;
     private ReleaseInfo? _availableUpdate;
-    private bool _capturing;
+    private HotkeyConfig? _capturingFor;
     private bool _allowClose;
+    private bool _sampleMode;
 
     public ObservableCollection<string> DeviceNames { get; } = new();
     private readonly ObservableCollection<ClipRow> _clips = new();
@@ -52,9 +84,7 @@ public partial class MainWindow : Window
     private ObservableCollection<AudioTrackConfig> _tracks = new();
     private ObservableCollection<HotkeyConfig> _hotkeys = new();
 
-    /// <summary>Raised the first time the window is closed to the tray.</summary>
     public event Action? HiddenToTray;
-    /// <summary>Raised when the user asks to restart into an updated/reverted version.</summary>
     public event Action? RestartRequested;
 
     public MainWindow(Engine engine)
@@ -63,13 +93,14 @@ public partial class MainWindow : Window
         _engine = engine;
         DataContext = this;
 
-        ClipsGrid.ItemsSource = _clips;
-        SessionsGrid.ItemsSource = _sessions;
+        ClipsList.ItemsSource = _clips;
+        SessionsList.ItemsSource = _sessions;
 
         _draft = ConfigStore.Clone(engine.Config);
         LoadDraftIntoUi();
         LoadDevices();
-        VersionText.Text = $"You have GameChanger v{Updater.CurrentVersion}.";
+        VersionLabel.Text = $"v{Updater.CurrentVersion}";
+        VersionText.Text = $"You have GameChanger v{Updater.CurrentVersion}";
         StartWithWindowsBox.IsChecked = StartupRegistration.IsEnabled;
 
         foreach (var (_, _, line) in RecentLog.Lines) LogList.Items.Add(line);
@@ -77,9 +108,13 @@ public partial class MainWindow : Window
         _engine.StateChanged += () => Dispatcher.BeginInvoke(() => { UpdateStatus(); RefreshSessions(); });
         _engine.ClipSaved += _ => Dispatcher.BeginInvoke(RefreshClips);
 
-        _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        _statusTimer.Tick += (_, _) => UpdateStatus();
-        _statusTimer.Start();
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _timer.Tick += (_, _) =>
+        {
+            UpdateStatus();
+            UpdateSaveBar();
+        };
+        _timer.Start();
 
         PreviewKeyDown += OnPreviewKeyDown;
         UpdateStatus();
@@ -99,15 +134,16 @@ public partial class MainWindow : Window
         Focus();
     }
 
-    public void ShowTab(string name)
+    public void ShowTab(string tag)
     {
-        Tabs.SelectedItem = name switch
+        foreach (ListBoxItem item in Nav.Items)
         {
-            "games" => GamesTab,
-            "settings" => SettingsTab,
-            "clips" => ClipsTab,
-            _ => Tabs.SelectedItem,
-        };
+            if ((string)item.Tag == tag)
+            {
+                Nav.SelectedItem = item;
+                return;
+            }
+        }
     }
 
     public void CloseForReal()
@@ -126,7 +162,7 @@ public partial class MainWindow : Window
             return;
         }
         Log.Written -= OnLogWritten;
-        _statusTimer.Stop();
+        _timer.Stop();
         base.OnClosing(e);
     }
 
@@ -138,37 +174,66 @@ public partial class MainWindow : Window
             LogList.ScrollIntoView(LogList.Items[^1]);
         });
 
+    private void Nav_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Nav.SelectedItem is not ListBoxItem item || ClipsPage is null) return;
+        var tag = (string)item.Tag;
+        ClipsPage.Visibility = tag == "clips" ? Visibility.Visible : Visibility.Collapsed;
+        SessionsPage.Visibility = tag == "sessions" ? Visibility.Visible : Visibility.Collapsed;
+        GamesPage.Visibility = tag == "games" ? Visibility.Visible : Visibility.Collapsed;
+        AudioPage.Visibility = tag == "audio" ? Visibility.Visible : Visibility.Collapsed;
+        HotkeysPage.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        ActivityPage.Visibility = tag == "activity" ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_sampleMode) return;
+        if (tag == "clips") RefreshClips();
+        else if (tag == "sessions") RefreshSessions();
+    }
+
     // ---------- status ----------
 
     private void UpdateStatus()
     {
+        if (_sampleMode) return;
         if (_engine.IsRecording)
         {
-            StatusDot.Fill = (Brush)FindResource("AccentBrush");
+            StatusDot.Fill = (Brush)FindResource("RecordBrush");
             StatusText.Text = $"Recording {_engine.RecordingName}";
-            StatusDetail.Text = $"{_engine.RecordingTime:hh\\:mm\\:ss}";
-            RecordButton.Content = "Stop";
+            StatusTimer.Text = $"{_engine.RecordingTime:hh\\:mm\\:ss}";
+            StatusTimer.Visibility = Visibility.Visible;
+            StatusDetail.Text = "Press your clip hotkey to save the last moments.";
+            RecordButtonText.Text = "Stop recording";
+            RecordButtonIcon.Text = "\uE71A";
             ClipButton.IsEnabled = true;
         }
         else
         {
-            StatusDot.Fill = new SolidColorBrush(Color.FromRgb(0x9A, 0x9D, 0xA3));
+            StatusDot.Fill = (Brush)FindResource("IdleBrush");
+            StatusTimer.Visibility = Visibility.Collapsed;
             var games = _engine.Config.Games.Where(g => g.Enabled).Select(g => g.Name).ToList();
-            StatusText.Text = games.Count > 0 ? "Waiting for a game" : "Idle";
+            StatusText.Text = games.Count > 0 ? "Ready" : "Not watching any games";
             StatusDetail.Text = games.Count > 0
-                ? $"Records automatically when {string.Join(", ", games)} starts"
-                : "Add a game on the Games & apps tab, or click Record now";
-            RecordButton.Content = "Record now";
+                ? $"Starts recording when {JoinNames(games)} opens."
+                : "Add a game in Games & apps, or click Record now.";
+            RecordButtonText.Text = "Record now";
+            RecordButtonIcon.Text = "\uE7C8";
             ClipButton.IsEnabled = false;
         }
-        var clipSeconds = FirstClipSeconds();
-        ClipButton.Content = $"Save clip ({FormatSeconds(clipSeconds)})";
+        ClipButtonText.Text = $"Save clip ({FormatSeconds(FirstClipSeconds())})";
     }
+
+    private static string JoinNames(List<string> names) => names.Count switch
+    {
+        1 => names[0],
+        2 => $"{names[0]} or {names[1]}",
+        _ => $"{names[0]}, {names[1]} or {names.Count - 2} more",
+    };
 
     private int FirstClipSeconds() =>
         _engine.Config.Hotkeys.FirstOrDefault(h => h.Action.Equals("clip", StringComparison.OrdinalIgnoreCase))?.Seconds ?? 30;
 
-    private static string FormatSeconds(int s) => s >= 60 && s % 60 == 0 ? $"{s / 60} min" : $"{s}s";
+    private static string FormatSeconds(int s) => s >= 60 && s % 60 == 0 ? $"last {s / 60} min" : $"last {s}s";
 
     private async void RecordButton_Click(object sender, RoutedEventArgs e)
     {
@@ -191,50 +256,97 @@ public partial class MainWindow : Window
 
     private void RefreshClips()
     {
+        if (_sampleMode) return;
+        var selected = (ClipsList.SelectedItem as ClipRow)?.Path;
         _clips.Clear();
         var folder = _engine.Config.ClipsFolder;
         if (Directory.Exists(folder))
         {
             foreach (var f in new DirectoryInfo(folder).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTime))
             {
-                _clips.Add(new ClipRow
+                var row = new ClipRow
                 {
-                    Name = System.IO.Path.GetFileNameWithoutExtension(f.Name),
                     Path = f.FullName,
+                    Title = ClipRow.TitleFrom(Path.GetFileNameWithoutExtension(f.Name)),
                     Saved = f.LastWriteTime,
-                    SizeText = $"{f.Length / 1024.0 / 1024:F0} MB",
-                });
+                    Bytes = f.Length,
+                };
+                _clips.Add(row);
+                _ = LoadThumbnailAsync(row);
             }
         }
-        ClipsEmpty.Visibility = _clips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClipsList.SelectedItem = _clips.FirstOrDefault(c => c.Path == selected);
+        UpdateClipsHeader();
     }
 
-    private ClipRow? SelectedClip => ClipsGrid.SelectedItem as ClipRow;
-
-    private void ClipOpen_Click(object sender, RoutedEventArgs e)
+    private void UpdateClipsHeader()
     {
-        if (SelectedClip is { } c) Shell.Open(c.Path);
+        ClipsEmpty.Visibility = _clips.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var total = _clips.Sum(c => c.Bytes) / 1024.0 / 1024 / 1024;
+        ClipCountText.Text = _clips.Count == 0
+            ? "Your saved moments show up here."
+            : $"{_clips.Count} clip{(_clips.Count == 1 ? "" : "s")}  ·  {total:F1} GB  ·  Double-click to play, right-click for more";
+        var key = _engine.Config.Hotkeys.FirstOrDefault(h => h.Action.Equals("clip", StringComparison.OrdinalIgnoreCase))?.Keys;
+        ClipsEmptyHint.Text = key is null
+            ? "While recording, click Save clip."
+            : $"While recording, press {key} or click Save clip.";
+    }
+
+    private async Task LoadThumbnailAsync(ClipRow row)
+    {
+        var info = await Task.Run(() => Thumbnails.GetAsync(row.Path, _engine.FfmpegPath));
+        if (info.Seconds is { } s) row.DurationText = TimeSpan.FromSeconds(s).ToString(s >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+        if (info.ImagePath is null) return;
+        try
+        {
+            var img = new BitmapImage();
+            img.BeginInit();
+            img.CacheOption = BitmapCacheOption.OnLoad; // don't keep the file locked
+            img.DecodePixelWidth = 544;
+            img.UriSource = new Uri(info.ImagePath);
+            img.EndInit();
+            img.Freeze();
+            row.Thumbnail = img;
+        }
+        catch { /* bad image: keep the placeholder */ }
+    }
+
+    private static ClipRow? RowFrom(object sender) => (sender as FrameworkElement)?.DataContext as ClipRow;
+
+    private void ClipsList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ClipsList.SelectedItem is ClipRow c) Shell.Open(c.Path);
+    }
+
+    private void ClipPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowFrom(sender) is { } c) Shell.Open(c.Path);
     }
 
     private void ClipShow_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedClip is { } c) Shell.ShowInFolder(c.Path);
+        if (RowFrom(sender) is { } c) Shell.ShowInFolder(c.Path);
     }
 
     private void ClipCopy_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedClip is not { } c) return;
+        if (RowFrom(sender) is not { } c) return;
         Clipboard.SetText(c.Path);
         Log.Ok("Clip path copied.");
     }
 
     private void ClipDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedClip is not { } c) return;
-        if (MessageBox.Show(this, $"Delete \"{c.Name}\"?", "Delete clip", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        try { File.Delete(c.Path); }
+        if (RowFrom(sender) is not { } c) return;
+        if (MessageBox.Show(this, $"Delete \"{Path.GetFileName(c.Path)}\"?", "Delete clip", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        try
+        {
+            File.Delete(c.Path);
+            Thumbnails.Delete(c.Path);
+            _clips.Remove(c);
+            UpdateClipsHeader();
+        }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Couldn't delete"); }
-        RefreshClips();
     }
 
     private void OpenClipsFolder_Click(object sender, RoutedEventArgs e)
@@ -249,17 +361,11 @@ public partial class MainWindow : Window
         RefreshSessions();
     }
 
-    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (e.Source != Tabs) return;
-        if (Tabs.SelectedItem == ClipsTab) RefreshClips();
-        else if (Tabs.SelectedItem == SessionsTab) RefreshSessions();
-    }
-
     // ---------- sessions ----------
 
     private void RefreshSessions()
     {
+        if (_sampleMode) return;
         _sessions.Clear();
         var folder = _engine.Config.SessionsFolder;
         if (Directory.Exists(folder))
@@ -270,20 +376,20 @@ public partial class MainWindow : Window
                 catch { /* unreadable folder */ }
             }
         }
+        SessionsEmpty.Visibility = _sessions.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         var days = _engine.Config.RetentionDays;
         SessionsHint.Text = days > 0
-            ? $"Full recordings. Each is deleted {days} days after it was recorded unless you mark it Keep. Clips are never deleted."
-            : "Full recordings. Automatic deletion is off (Settings).";
+            ? $"Full recordings of every session. Each is deleted after {days} days unless you tick Keep. Clips are never deleted."
+            : "Full recordings of every session. Automatic deletion is off.";
     }
 
     private SessionRow ReadSession(DirectoryInfo dir)
     {
-        var files = dir.GetFiles();
-        long bytes = files.Sum(f => f.Length);
+        long bytes = dir.GetFiles().Sum(f => f.Length);
         string game = dir.Name;
         DateTime started = dir.CreationTime;
 
-        var info = System.IO.Path.Combine(dir.FullName, "session.json");
+        var info = Path.Combine(dir.FullName, "session.json");
         if (File.Exists(info))
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(info));
@@ -291,14 +397,11 @@ public partial class MainWindow : Window
             if (doc.RootElement.TryGetProperty("startedAt", out var s) && s.TryGetDateTime(out var dt)) started = dt;
         }
 
-        double seconds = 0;
+        double seconds;
         if (_engine.ActiveFolder != null && string.Equals(_engine.ActiveFolder, dir.FullName, StringComparison.OrdinalIgnoreCase))
             seconds = _engine.RecordingTime.TotalSeconds;
         else
-        {
-            var segs = SegmentList.Load(dir.FullName);
-            seconds = segs.Select(x => x.End ?? x.Start).DefaultIfEmpty(0).Max();
-        }
+            seconds = SegmentList.Load(dir.FullName).Select(x => x.End ?? x.Start).DefaultIfEmpty(0).Max();
 
         return new SessionRow
         {
@@ -306,22 +409,25 @@ public partial class MainWindow : Window
             Folder = dir.FullName,
             Started = started,
             LengthText = TimeSpan.FromSeconds(seconds).ToString(@"h\:mm\:ss"),
-            SizeText = bytes > 1024L * 1024 * 1024 ? $"{bytes / 1024.0 / 1024 / 1024:F1} GB" : $"{bytes / 1024.0 / 1024:F0} MB",
-            Keep = File.Exists(System.IO.Path.Combine(dir.FullName, "keep")),
+            SizeText = SizeText(bytes),
+            Keep = File.Exists(Path.Combine(dir.FullName, "keep")),
         };
     }
 
-    private SessionRow? SelectedSession => SessionsGrid.SelectedItem as SessionRow;
+    private static string SizeText(long bytes) =>
+        bytes > 1024L * 1024 * 1024 ? $"{bytes / 1024.0 / 1024 / 1024:F1} GB" : $"{bytes / 1024.0 / 1024:F0} MB";
+
+    private static SessionRow? SessionFrom(object sender) => (sender as FrameworkElement)?.DataContext as SessionRow;
 
     private void SessionOpen_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedSession is { } s) Shell.Open(s.Folder);
+        if (SessionFrom(sender) is { } s) Shell.Open(s.Folder);
     }
 
     private void SessionKeep_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedSession is not { } s) return;
-        var keep = System.IO.Path.Combine(s.Folder, "keep");
+        if (SessionFrom(sender) is not { } s) return;
+        var keep = Path.Combine(s.Folder, "keep");
         try
         {
             if (File.Exists(keep)) File.Delete(keep);
@@ -333,7 +439,7 @@ public partial class MainWindow : Window
 
     private void SessionDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedSession is not { } s) return;
+        if (SessionFrom(sender) is not { } s) return;
         if (string.Equals(_engine.ActiveFolder, s.Folder, StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "This session is still recording.", "Delete session");
@@ -363,7 +469,7 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog(this) != true) return;
 
-        var process = System.IO.Path.GetFileNameWithoutExtension(dlg.FileName);
+        var process = Path.GetFileNameWithoutExtension(dlg.FileName);
         string name = process;
         try
         {
@@ -383,18 +489,15 @@ public partial class MainWindow : Window
             return;
         }
         _games.Add(game);
-        GamesGrid.SelectedItem = game;
         UpdateGamesEmpty();
-        MarkDirty();
     }
 
     private void RemoveGame_Click(object sender, RoutedEventArgs e)
     {
-        if (GamesGrid.SelectedItem is GameConfig g)
+        if ((sender as FrameworkElement)?.DataContext is GameConfig g)
         {
             _games.Remove(g);
             UpdateGamesEmpty();
-            MarkDirty();
         }
     }
 
@@ -418,21 +521,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddTrack_Click(object sender, RoutedEventArgs e)
-    {
-        var t = new AudioTrackConfig { Name = $"Track {_tracks.Count + 1}", Mode = "loopback", Enabled = true };
-        _tracks.Add(t);
-        AudioGrid.SelectedItem = t;
-        MarkDirty();
-    }
+    private void AddTrack_Click(object sender, RoutedEventArgs e) =>
+        _tracks.Add(new AudioTrackConfig { Name = $"Track {_tracks.Count + 1}", Mode = "loopback", Enabled = true });
 
     private void RemoveTrack_Click(object sender, RoutedEventArgs e)
     {
-        if (AudioGrid.SelectedItem is AudioTrackConfig t)
-        {
-            _tracks.Remove(t);
-            MarkDirty();
-        }
+        if ((sender as FrameworkElement)?.DataContext is AudioTrackConfig t) _tracks.Remove(t);
     }
 
     private void RefreshDevices_Click(object sender, RoutedEventArgs e) => LoadDevices();
@@ -441,48 +535,37 @@ public partial class MainWindow : Window
 
     private void AddHotkey_Click(object sender, RoutedEventArgs e)
     {
-        var h = new HotkeyConfig { Keys = "", Action = "clip", Seconds = 60 };
+        var h = new HotkeyConfig { Keys = "Click to set", Action = "clip", Seconds = 60 };
         _hotkeys.Add(h);
-        HotkeysGrid.SelectedItem = h;
-        StartCapture();
-        MarkDirty();
+        StartCapture(h);
     }
 
     private void RemoveHotkey_Click(object sender, RoutedEventArgs e)
     {
-        if (HotkeysGrid.SelectedItem is HotkeyConfig h)
-        {
-            _hotkeys.Remove(h);
-            MarkDirty();
-        }
+        if ((sender as FrameworkElement)?.DataContext is HotkeyConfig h) _hotkeys.Remove(h);
     }
 
-    private void CaptureKeys_Click(object sender, RoutedEventArgs e)
+    private void SetKeys_Click(object sender, RoutedEventArgs e)
     {
-        if (HotkeysGrid.SelectedItem is not HotkeyConfig)
-        {
-            CaptureHint.Text = "Select a hotkey row first.";
-            return;
-        }
-        StartCapture();
+        if ((sender as FrameworkElement)?.DataContext is HotkeyConfig h) StartCapture(h);
     }
 
-    private void StartCapture()
+    private void StartCapture(HotkeyConfig h)
     {
-        _capturing = true;
+        _capturingFor = h;
         CaptureHint.Text = "Press the key combination now (Esc to cancel)...";
         Focus();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!_capturing) return;
+        if (_capturingFor is null) return;
         e.Handled = true;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (key == Key.Escape)
         {
-            _capturing = false;
+            _capturingFor = null;
             CaptureHint.Text = "";
             return;
         }
@@ -503,14 +586,10 @@ public partial class MainWindow : Window
             CaptureHint.Text = $"{combo} can't be used. Try F1-F24, letters, numbers or numpad keys with Ctrl/Alt/Shift.";
             return;
         }
-        if (HotkeysGrid.SelectedItem is HotkeyConfig h)
-        {
-            h.Keys = combo;
-            HotkeysGrid.Items.Refresh();
-            MarkDirty();
-        }
-        _capturing = false;
-        CaptureHint.Text = $"Set to {combo}. Click Save to apply.";
+        _capturingFor.Keys = combo;
+        _capturingFor = null;
+        HotkeysList.Items.Refresh();
+        CaptureHint.Text = $"Set to {combo}.";
     }
 
     private static string KeyName(Key key) => key switch
@@ -524,16 +603,16 @@ public partial class MainWindow : Window
         _ => key.ToString(),
     };
 
-    // ---------- settings ----------
+    // ---------- settings: load, detect changes, save ----------
 
     private void LoadDraftIntoUi()
     {
         _games = new ObservableCollection<GameConfig>(_draft.Games);
         _tracks = new ObservableCollection<AudioTrackConfig>(_draft.AudioTracks);
         _hotkeys = new ObservableCollection<HotkeyConfig>(_draft.Hotkeys);
-        GamesGrid.ItemsSource = _games;
-        AudioGrid.ItemsSource = _tracks;
-        HotkeysGrid.ItemsSource = _hotkeys;
+        GamesList.ItemsSource = _games;
+        AudioList.ItemsSource = _tracks;
+        HotkeysList.ItemsSource = _hotkeys;
         UpdateGamesEmpty();
 
         FolderBox.Text = _draft.RecordingsFolder;
@@ -543,32 +622,61 @@ public partial class MainWindow : Window
         for (int i = 0; i < Math.Max(screens.Length, _draft.Video.MonitorIndex + 1); i++)
         {
             var label = i < screens.Length
-                ? $"Monitor {i + 1}{(screens[i].Primary ? " (main)" : "")}  {screens[i].Bounds.Width}x{screens[i].Bounds.Height}"
-                : $"Monitor {i + 1}";
+                ? $"Display {i + 1}{(screens[i].Primary ? " (main)" : "")}  ·  {screens[i].Bounds.Width} x {screens[i].Bounds.Height}"
+                : $"Display {i + 1}";
             MonitorBox.Items.Add(label);
         }
         MonitorBox.SelectedIndex = _draft.Video.MonitorIndex;
 
         FpsBox.ItemsSource = new[] { "30", "60", "120", "144" };
         FpsBox.Text = _draft.Video.Framerate.ToString(CultureInfo.InvariantCulture);
-        EncoderBox.ItemsSource = new[] { "hevc_nvenc", "h264_nvenc", "av1_nvenc" };
-        EncoderBox.Text = _draft.Video.Encoder;
+        EncoderBox.SelectedValue = _draft.Video.Encoder;
+        if (EncoderBox.SelectedValue is null) EncoderBox.SelectedIndex = 0;
         BitrateBox.Text = _draft.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture);
         RetentionBox.Text = _draft.RetentionDays.ToString(CultureInfo.InvariantCulture);
         GraceBox.Text = _draft.GameExitGraceSeconds.ToString(CultureInfo.InvariantCulture);
         BeepBox.IsChecked = _draft.BeepOnClip;
         CheckUpdatesBox.IsChecked = _draft.Updates.CheckOnStartup;
         PrereleaseBox.IsChecked = _draft.Updates.IncludePrereleases;
-        SaveHint.Text = "Changes to games, audio, hotkeys and settings apply when you click Save.";
+        SaveBar.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>A comparable picture of the editable settings, from the UI or from the saved config.</summary>
+    private string Snapshot(bool fromUi)
+    {
+        object data = fromUi
+            ? new
+            {
+                games = _games, tracks = _tracks, hotkeys = _hotkeys,
+                folder = FolderBox.Text.Trim(), monitor = Math.Max(0, MonitorBox.SelectedIndex), fps = FpsBox.Text.Trim(),
+                encoder = EncoderBox.SelectedValue as string ?? "", bitrate = BitrateBox.Text.Trim(),
+                retention = RetentionBox.Text.Trim(), grace = GraceBox.Text.Trim(), beep = BeepBox.IsChecked == true,
+                check = CheckUpdatesBox.IsChecked == true, pre = PrereleaseBox.IsChecked == true,
+            }
+            : new
+            {
+                games = (IEnumerable<GameConfig>)_engine.Config.Games, tracks = (IEnumerable<AudioTrackConfig>)_engine.Config.AudioTracks,
+                hotkeys = (IEnumerable<HotkeyConfig>)_engine.Config.Hotkeys,
+                folder = _engine.Config.RecordingsFolder, monitor = _engine.Config.Video.MonitorIndex,
+                fps = _engine.Config.Video.Framerate.ToString(CultureInfo.InvariantCulture),
+                encoder = _engine.Config.Video.Encoder, bitrate = _engine.Config.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture),
+                retention = _engine.Config.RetentionDays.ToString(CultureInfo.InvariantCulture),
+                grace = _engine.Config.GameExitGraceSeconds.ToString(CultureInfo.InvariantCulture), beep = _engine.Config.BeepOnClip,
+                check = _engine.Config.Updates.CheckOnStartup, pre = _engine.Config.Updates.IncludePrereleases,
+            };
+        return JsonSerializer.Serialize(data, AppConfig.JsonOptions);
+    }
+
+    private void UpdateSaveBar()
+    {
+        if (_sampleMode) return;
+        var dirty = Snapshot(fromUi: true) != Snapshot(fromUi: false);
+        SaveBar.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private bool ReadUiIntoDraft(out string error)
     {
         error = "";
-        GamesGrid.CommitEdit(DataGridEditingUnit.Row, true);
-        AudioGrid.CommitEdit(DataGridEditingUnit.Row, true);
-        HotkeysGrid.CommitEdit(DataGridEditingUnit.Row, true);
-
         if (!int.TryParse(FpsBox.Text, out var fps) || fps is < 10 or > 240) { error = "Frame rate must be a number from 10 to 240."; return false; }
         if (!int.TryParse(BitrateBox.Text, out var kbps) || kbps is < 1000 or > 200000) { error = "Bitrate must be between 1000 and 200000 kbps."; return false; }
         if (!int.TryParse(RetentionBox.Text, out var days) || days < 0) { error = "Days must be 0 or more."; return false; }
@@ -576,7 +684,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(FolderBox.Text)) { error = "Choose a folder for recordings."; return false; }
         foreach (var h in _hotkeys)
         {
-            if (!GlobalHotkeys.TryParse(h.Keys, out _, out _)) { error = $"Hotkey \"{h.Keys}\" isn't valid. Select it and click Set keys."; return false; }
+            if (!GlobalHotkeys.TryParse(h.Keys, out _, out _)) { error = $"Hotkey \"{h.Keys}\" isn't set. Click it on the Hotkeys page and press the keys."; return false; }
             if (h.Action == "clip" && h.Seconds is < 5 or > 3600) { error = "Clip length must be between 5 and 3600 seconds."; return false; }
         }
         foreach (var g in _games)
@@ -590,7 +698,7 @@ public partial class MainWindow : Window
         _draft.RecordingsFolder = FolderBox.Text.Trim();
         _draft.Video.MonitorIndex = Math.Max(0, MonitorBox.SelectedIndex);
         _draft.Video.Framerate = fps;
-        _draft.Video.Encoder = EncoderBox.Text.Trim();
+        _draft.Video.Encoder = EncoderBox.SelectedValue as string ?? "hevc_nvenc";
         _draft.Video.BitrateKbps = kbps;
         _draft.RetentionDays = days;
         _draft.GameExitGraceSeconds = grace;
@@ -599,8 +707,6 @@ public partial class MainWindow : Window
         _draft.Updates.IncludePrereleases = PrereleaseBox.IsChecked == true;
         return true;
     }
-
-    private void MarkDirty() => SaveHint.Text = "You have unsaved changes.";
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
@@ -614,9 +720,6 @@ public partial class MainWindow : Window
             await _engine.ApplyConfigAsync(_draft);
             _draft = ConfigStore.Clone(_engine.Config);
             LoadDraftIntoUi();
-            SaveHint.Text = _engine.IsRecording
-                ? "Saved. Video and audio changes apply from the next recording."
-                : "Saved.";
             UpdateStatus();
             RefreshClips();
             RefreshSessions();
@@ -638,11 +741,7 @@ public partial class MainWindow : Window
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Where should recordings be saved?" };
         var current = Environment.ExpandEnvironmentVariables(FolderBox.Text);
         if (Directory.Exists(current)) dlg.InitialDirectory = current;
-        if (dlg.ShowDialog(this) == true)
-        {
-            FolderBox.Text = dlg.FolderName;
-            MarkDirty();
-        }
+        if (dlg.ShowDialog(this) == true) FolderBox.Text = dlg.FolderName;
     }
 
     private void StartWithWindows_Click(object sender, RoutedEventArgs e)
@@ -660,7 +759,7 @@ public partial class MainWindow : Window
     public void ShowUpdateAvailable(ReleaseInfo release)
     {
         _availableUpdate = release;
-        UpdateBannerText.Text = $"GameChanger v{release.Version} is available (you have v{Updater.CurrentVersion}).";
+        UpdateBannerText.Text = $"GameChanger v{release.Version} is available. You have v{Updater.CurrentVersion}.";
         UpdateBanner.Visibility = Visibility.Visible;
         InstallUpdateButton.IsEnabled = true;
         UpdateStatusText.Text = $"v{release.Version} is available.";
@@ -674,7 +773,7 @@ public partial class MainWindow : Window
             using var updater = new Updater(_engine.Config.Updates);
             var latest = await updater.GetLatestAsync();
             if (latest != null && latest.Version > Updater.CurrentVersion) ShowUpdateAvailable(latest);
-            else UpdateStatusText.Text = $"You're on the latest version (v{Updater.CurrentVersion}).";
+            else UpdateStatusText.Text = "You're on the latest version.";
         }
         catch (Exception ex)
         {
@@ -696,7 +795,7 @@ public partial class MainWindow : Window
         var ok = await updater.InstallAsync(_availableUpdate, force: false);
         if (!ok)
         {
-            UpdateStatusText.Text = "Update failed. See the log below for details.";
+            UpdateStatusText.Text = "Update failed. See Activity for details.";
             UpdateBannerText.Text = UpdateStatusText.Text;
             return;
         }
@@ -718,17 +817,112 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Stop recording first.", "Go back");
             return;
         }
-        if (MessageBox.Show(this, $"Go back to v{backups[0].Version}? (You can switch again later.)", "Go back to previous version",
+        if (MessageBox.Show(this, $"Go back to v{backups[0].Version}? You can switch again later.", "Go back to previous version",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
         using var updater = new Updater(_engine.Config.Updates);
         if (updater.Revert(null, force: false)) AskRestart($"Switched to v{backups[0].Version}.");
-        else UpdateStatusText.Text = "Couldn't switch versions. See the log below.";
+        else UpdateStatusText.Text = "Couldn't switch versions. See Activity.";
     }
 
     private void AskRestart(string what)
     {
         if (MessageBox.Show(this, $"{what} Restart GameChanger now?", "GameChanger", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             RestartRequested?.Invoke();
+    }
+
+    // ---------- screenshots (CI) ----------
+
+    /// <summary>Fills the window with realistic sample content for design screenshots.</summary>
+    public void LoadSampleData()
+    {
+        _sampleMode = true;
+        StatusDot.Fill = (Brush)FindResource("RecordBrush");
+        StatusText.Text = "Recording FiveM";
+        StatusTimer.Text = "01:12:48";
+        StatusTimer.Visibility = Visibility.Visible;
+        StatusDetail.Text = "Press your clip hotkey to save the last moments.";
+        RecordButtonText.Text = "Stop recording";
+        RecordButtonIcon.Text = "\uE71A";
+        ClipButton.IsEnabled = true;
+        ClipButtonText.Text = "Save clip (last 30s)";
+
+        var hues = new[] { (0x3A, 0x7B, 0xD5), (0xD5, 0x5A, 0x3A), (0x3A, 0xB5, 0x7B), (0x8E, 0x4F, 0xD8), (0xD8, 0xA2, 0x3A), (0x2F, 0x9E, 0xB3), (0xC2, 0x3A, 0x6A), (0x5E, 0x6E, 0x80) };
+        var titles = new[] { "FiveM", "FiveM", "Rocket League", "FiveM", "Desktop", "FiveM", "Rocket League", "FiveM" };
+        var durations = new[] { "0:30", "5:00", "2:00", "0:30", "1:12", "5:00", "0:30", "2:00" };
+        var start = new DateTime(2026, 11, 28, 21, 40, 0);
+        _clips.Clear();
+        for (int i = 0; i < titles.Length; i++)
+        {
+            var (r, g, b) = hues[i];
+            var brush = new LinearGradientBrush(Color.FromRgb((byte)r, (byte)g, (byte)b), Color.FromRgb(0x18, 0x1A, 0x20), 35);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) dc.DrawRectangle(brush, null, new Rect(0, 0, 272, 153));
+            var bmp = new RenderTargetBitmap(272, 153, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(visual);
+            bmp.Freeze();
+            _clips.Add(new ClipRow
+            {
+                Path = $@"C:\Users\you\Videos\GameChanger\clips\clip{i}.mp4",
+                Title = titles[i],
+                Saved = start.AddMinutes(-37 * i),
+                Bytes = (long)((i % 3 + 1) * 48.5 * 1024 * 1024),
+                Thumbnail = bmp,
+                DurationText = durations[i],
+            });
+        }
+        ClipsList.SelectedIndex = 1;
+        UpdateClipsHeader();
+
+        _sessions.Clear();
+        _sessions.Add(new SessionRow { Game = "FiveM", Started = start.AddHours(-1.2), LengthText = "1:12:48", SizeText = "10.8 GB", Keep = false });
+        _sessions.Add(new SessionRow { Game = "Rocket League", Started = start.AddDays(-1), LengthText = "0:48:10", SizeText = "7.1 GB", Keep = true });
+        _sessions.Add(new SessionRow { Game = "FiveM", Started = start.AddDays(-2), LengthText = "2:31:02", SizeText = "22.4 GB", Keep = false });
+        SessionsEmpty.Visibility = Visibility.Collapsed;
+        SessionsHint.Text = "Full recordings of every session. Each is deleted after 7 days unless you tick Keep. Clips are never deleted.";
+
+        DeviceNames.Clear();
+        foreach (var d in new[] { "Game (Elgato Virtual Audio)", "Voice Chat (Elgato Virtual Audio)", "Music (Elgato Virtual Audio)", "Microphone (Elgato Wave XLR)" })
+            DeviceNames.Add(d);
+
+        foreach (var line in new[]
+                 {
+                     "21:02:11 [INFO] GameChanger v0.3.0 started.",
+                     "21:02:11 [INFO] Watching for: FiveM (FiveM_*GTAProcess), Rocket League (RocketLeague)",
+                     "21:05:40 [INFO] FiveM detected.",
+                     "21:05:41 [ OK ] Recording \"FiveM\"",
+                     "21:31:09 [ OK ] Clip saved: 2026-11-28_21-31-09_FiveM_30s.mp4 (30s, 49 MB)",
+                 })
+            LogList.Items.Add(line);
+    }
+
+    /// <summary>Renders each page to a PNG in the folder (used by CI to review the design).</summary>
+    public void RenderPages(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var root = (FrameworkElement)Content;
+        var background = TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
+
+        foreach (ListBoxItem item in Nav.Items)
+        {
+            Nav.SelectedItem = item;
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            root.UpdateLayout();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+            int w = (int)Math.Ceiling(root.ActualWidth), h = (int)Math.Ceiling(root.ActualHeight);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(background, null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+            }
+            var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bmp));
+            using var fs = File.Create(Path.Combine(folder, $"{Nav.Items.IndexOf(item) + 1}-{item.Tag}.png"));
+            encoder.Save(fs);
+        }
     }
 }

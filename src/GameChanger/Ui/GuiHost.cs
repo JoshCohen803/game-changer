@@ -26,8 +26,7 @@ internal static class GuiHost
         var startInTray = args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
         var configPath = ConfigPathFrom(args);
 
-        var app = new App();
-        app.InitializeComponent();
+        var app = CreateApp();
 
         AppConfig config;
         bool created;
@@ -132,6 +131,78 @@ internal static class GuiHost
             catch (Exception ex) { Log.Error($"Couldn't restart: {ex.Message}"); }
         }
         return 0;
+    }
+
+    private static App CreateApp()
+    {
+        var app = new App();
+        app.InitializeComponent();
+        app.ThemeMode = ThemeMode.Dark; // WPF Fluent theme (Windows 11 look)
+        return app;
+    }
+
+    /// <summary>
+    /// CI design check: renders every page with sample content to PNGs and exits.
+    /// Uses a throwaway config, so nothing on the machine is touched.
+    /// </summary>
+    public static int Screenshot(string folder)
+    {
+        var app = CreateApp();
+        var temp = Path.Combine(Path.GetTempPath(), $"gamechanger_shots_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(temp);
+        var config = new AppConfig
+        {
+            RecordingsFolder = temp,
+            Games =
+            {
+                new GameConfig { Name = "FiveM", Process = "FiveM_*GTAProcess" },
+                new GameConfig { Name = "Rocket League", Process = "RocketLeague" },
+            },
+            AudioTracks =
+            {
+                new AudioTrackConfig { Name = "Game", Device = "Game (Elgato Virtual Audio)", Mode = "loopback" },
+                new AudioTrackConfig { Name = "Discord", Device = "Voice Chat (Elgato Virtual Audio)", Mode = "loopback" },
+                new AudioTrackConfig { Name = "Mic", Device = "Microphone (Elgato Wave XLR)", Mode = "input" },
+            },
+            Hotkeys =
+            {
+                new HotkeyConfig { Keys = "Ctrl+Alt+F9", Action = "clip", Seconds = 30 },
+                new HotkeyConfig { Keys = "Ctrl+Alt+F10", Action = "clip", Seconds = 120 },
+                new HotkeyConfig { Keys = "Ctrl+Alt+F11", Action = "clip", Seconds = 300 },
+                new HotkeyConfig { Keys = "Ctrl+Alt+F8", Action = "marker", Label = "moment" },
+            },
+        };
+        var configPath = Path.Combine(temp, "config.json");
+        ConfigStore.Save(config, configPath);
+
+        var engine = new Engine(config, configPath);
+        var window = new MainWindow(engine);
+        var exitCode = 0;
+        window.ContentRendered += (_, _) =>
+        {
+            try
+            {
+                window.LoadSampleData();
+                window.RenderPages(folder);
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(folder, "error.txt"), ex.ToString());
+                exitCode = 1;
+            }
+            window.CloseForReal();
+            app.Shutdown();
+        };
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "error.txt"), e.Exception + Environment.NewLine);
+            exitCode = 1;
+            e.Handled = true;
+        };
+        window.Show();
+        app.Run();
+        return exitCode;
     }
 
     private static string ConfigPathFrom(string[] args)

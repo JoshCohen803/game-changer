@@ -34,6 +34,10 @@ public static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        var shot = Array.FindIndex(args, a => a.Equals("--screenshot", StringComparison.OrdinalIgnoreCase));
+        if (shot >= 0 && shot + 1 < args.Length)
+            return Ui.GuiHost.Screenshot(args[shot + 1]);
+
         // No command (just --tray / --config) opens the app; anything else is the command line.
         var rest = new List<string>(args);
         TakeOption(rest, "--config");

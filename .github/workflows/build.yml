@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Version
         id: v
@@ -65,6 +65,31 @@ jobs:
           dotnet publish src/GameChanger/GameChanger.csproj -c Release -r win-x64
           --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:Version=${{ steps.v.outputs.build }} -o publish
+
+      - name: Screenshots (design check)
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $shots = Join-Path $pwd "shots"
+          New-Item -ItemType Directory $shots -Force | Out-Null
+          $p = Start-Process publish/GameChanger.exe -ArgumentList '--screenshot', "`"$shots`"" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "::warning::Screenshot run timed out" }
+          Write-Host "Screenshot run exit code: $($p.ExitCode)"
+          if (Test-Path "$shots/error.txt") { Write-Host "::warning::UI error during screenshots"; Get-Content "$shots/error.txt" }
+          Get-ChildItem $shots | Format-Table Name, Length
+
+          Set-Content "$shots/README.md" "Screenshots from run $env:GITHUB_RUN_NUMBER ($env:GITHUB_SHA)."
+          Push-Location $shots
+          git init -q
+          git checkout -q -b screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Screenshots for $env:GITHUB_SHA"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" screenshots
+          Pop-Location
 
       - name: Bundle FFmpeg
         shell: pwsh
