@@ -42,6 +42,18 @@ jobs:
             else { $new = $true; Write-Host "v$version has no release yet; will publish it." }
           }
           $global:LASTEXITCODE = 0
+          if ($new) {
+            # Every release must ship with release notes and a CHANGELOG entry.
+            $problems = @()
+            if (-not (Test-Path "build/notes/$version.md")) { $problems += "build/notes/$version.md is missing" }
+            if (-not (Select-String -Path CHANGELOG.md -Pattern "^## $([regex]::Escape($version))( |$)" -Quiet)) {
+              $problems += "CHANGELOG.md has no '## $version' entry"
+            }
+            if ($problems.Count -gt 0) {
+              $problems | ForEach-Object { Write-Host "::error::Release v${version}: $_" }
+              exit 1
+            }
+          }
           $build = if ($new) { $version } else { "$version-ci.$env:GITHUB_RUN_NUMBER" }
           "version=$version" >> $env:GITHUB_OUTPUT
           "build=$build" >> $env:GITHUB_OUTPUT
@@ -79,10 +91,6 @@ jobs:
           V: ${{ steps.v.outputs.version }}
         run: |
           $notes = "build/notes/$env:V.md"
-          if (-not (Test-Path $notes)) {
-            $notes = "$env:RUNNER_TEMP/notes.md"
-            Set-Content $notes "GameChanger v$env:V. See CHANGELOG.md for details."
-          }
           $pre = @()
           if ($env:V.Contains('-')) { $pre = @('--prerelease') }
           gh release create "v$env:V" GameChanger-win-x64.zip GameChanger-win-x64.zip.sha256 `

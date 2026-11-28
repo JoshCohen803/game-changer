@@ -1,0 +1,23 @@
+# GameChanger: notes for Claude
+
+Windows game recorder/clipper (C# .NET 8, FFmpeg + NVENC, NAudio). Single project in `src/GameChanger`.
+
+## Releasing (every release needs a changelog)
+
+Releases are published by GitHub Actions, not by hand: a push to `main` publishes `vX.Y.Z` when
+`<Version>` in `src/GameChanger/GameChanger.csproj` has no release yet. This session can't push
+tags or create releases directly; that's expected.
+
+Every release must include, in the same push:
+1. `<Version>` bumped in `src/GameChanger/GameChanger.csproj`.
+2. A new entry at the top of `CHANGELOG.md`: `## X.Y.Z (YYYY-MM-DD)` with **New** / **Changed** / **Fixed**
+   sections as needed, written for the user (what changed and how it affects them, not commit messages).
+3. `build/notes/X.Y.Z.md`: the release-page notes (same content, no version heading).
+
+The workflow fails the release if 2 or 3 is missing. Use semver; a version with a dash (`0.2.0-beta1`)
+becomes a pre-release. Pushes that don't change the version only build (artifact on the Actions run).
+
+## Building here
+
+NuGet is blocked in the Claude sandbox, so `dotnet build` can't restore NAudio locally. Push and let the
+Windows CI build check it, or compile-check against an NAudio stub with plain `net8.0`.
