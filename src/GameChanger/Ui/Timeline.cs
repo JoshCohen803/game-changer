@@ -163,7 +163,7 @@ internal sealed class Timeline : FrameworkElement
             var b = i + 1 < Scenes.Count ? Scenes[i + 1].At : Duration;
             double x0 = Math.Max(0, X(a)), x1 = Math.Min(w, X(b));
             if (x1 <= x0) continue;
-            var color = ScenePalette[Math.Abs(StringComparer.OrdinalIgnoreCase.GetHashCode(Scenes[i].Scene)) % ScenePalette.Length];
+            var color = ScenePalette[StableHash(Scenes[i].Scene) % ScenePalette.Length];
             dc.DrawRoundedRectangle(Frozen(Color.FromArgb(0xC0, color.R, color.G, color.B)), null, new Rect(x0, SceneY, Math.Max(1, x1 - x0 - 1), SceneH), 3, 3);
             if (x1 - x0 > 40)
             {
@@ -236,6 +236,17 @@ internal sealed class Timeline : FrameworkElement
         {
             dc.DrawRectangle(PlayheadBrush, null, new Rect(px - 1, RulerH - 2, 2, h - RulerH));
             dc.DrawEllipse(PlayheadBrush, null, new Point(px, RulerH - 2), 6, 6);
+        }
+    }
+
+    /// <summary>Same number for the same scene name every time (string.GetHashCode changes per launch).</summary>
+    private static int StableHash(string s)
+    {
+        unchecked
+        {
+            int h = 17;
+            foreach (var c in s.ToLowerInvariant()) h = h * 31 + c;
+            return Math.Abs(h % 1_000_003);
         }
     }
 
