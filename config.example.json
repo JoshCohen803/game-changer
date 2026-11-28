@@ -1,0 +1,58 @@
+{
+  // Where sessions and clips are saved. %USERPROFILE% etc. are expanded.
+  "recordingsFolder": "%USERPROFILE%\\Videos\\GameChanger",
+
+  // Leave empty to use tools\ffmpeg.exe next to GameChanger.exe, or ffmpeg on PATH.
+  "ffmpegPath": "",
+
+  "video": {
+    "monitorIndex": 0,          // 0 = main monitor
+    "framerate": 60,
+    "encoder": "hevc_nvenc",    // or h264_nvenc / av1_nvenc
+    "preset": "p4",             // NVENC p1 (fastest) .. p7 (best)
+    "bitrateKbps": 20000,
+    "keyframeSeconds": 1,       // clips start within this many seconds of the exact time
+    "drawMouse": false,
+    "extraFilter": ""           // e.g. "scale_d3d11=1920:1080" to downscale a 1440p/4K monitor (needs FFmpeg 8+)
+  },
+
+  // Length of each session file. Clips can span any number of them.
+  "segmentSeconds": 30,
+
+  // One track per entry. Run "GameChanger devices" to see exact device names.
+  // mode "loopback" records what plays on an output device (Wave Link's Game, Voice Chat, ...)
+  // mode "input" records a microphone.
+  "audioTracks": [
+    { "name": "Game",    "device": "Game",       "mode": "loopback" },
+    { "name": "Discord", "device": "Voice Chat", "mode": "loopback" },
+    { "name": "Mic",     "device": "Wave XLR",   "mode": "input" }
+  ],
+
+  // Recording starts when one of these processes is running and stops when it closes.
+  // Process name without .exe; * and ? wildcards work.
+  "games": [
+    { "name": "FiveM", "process": "FiveM_*GTAProcess" }
+  ],
+  "gameExitGraceSeconds": 5,
+
+  // Hotkeys work while the game has focus. A Stream Deck "Hotkey" action can send these.
+  "hotkeys": [
+    { "keys": "Ctrl+Alt+F9",  "action": "clip",   "seconds": 30 },
+    { "keys": "Ctrl+Alt+F10", "action": "clip",   "seconds": 120 },
+    { "keys": "Ctrl+Alt+F11", "action": "clip",   "seconds": 300 },
+    { "keys": "Ctrl+Alt+F8",  "action": "marker", "label": "moment" }
+  ],
+  "beepOnClip": true,
+
+  // Session footage older than this is deleted. Clips are never deleted.
+  // Put an empty file named "keep" in a session folder to protect it. 0 = never delete.
+  "retentionDays": 7,
+
+  "updates": {
+    "checkOnStartup": true,
+    "repository": "JoshCohen803/game-changer",
+    "includePrereleases": false,
+    "gitHubToken": "",          // only needed if the repo is private
+    "keepVersions": 3           // previous versions kept for "update revert"
+  }
+}
