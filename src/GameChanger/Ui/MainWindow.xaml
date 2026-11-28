@@ -52,44 +52,71 @@
 
                 <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" SelectionChanged="Nav_SelectionChanged"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="0,1" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Grid>
+                                            <Border x:Name="Bg" CornerRadius="6" Background="Transparent" />
+                                            <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left"
+                                                    Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                                            <ContentPresenter Margin="12,9" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBoxItem Tag="clips" IsSelected="True">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE714;" Margin="0,0,14,0" />
                             <TextBlock Text="Clips" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="sessions">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE81C;" Margin="0,0,14,0" />
                             <TextBlock Text="Sessions" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="games">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE7FC;" Margin="0,0,14,0" />
                             <TextBlock Text="Games &amp; apps" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="audio">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE767;" Margin="0,0,14,0" />
                             <TextBlock Text="Audio" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="hotkeys">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE765;" Margin="0,0,14,0" />
                             <TextBlock Text="Hotkeys" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="settings">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE713;" Margin="0,0,14,0" />
                             <TextBlock Text="Settings" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Tag="activity">
-                        <StackPanel Orientation="Horizontal" Margin="4,6">
+                        <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE9D9;" Margin="0,0,14,0" />
                             <TextBlock Text="Activity" />
                         </StackPanel>
@@ -459,6 +486,15 @@
                                                 </ComboBox>
                                             </StackPanel>
                                             <StackPanel Grid.Column="4">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Action}" Value="marker">
+                                                                <Setter Property="Visibility" Value="Hidden" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
                                                 <TextBlock Text="Clip length (sec)" Style="{StaticResource ColumnHeader}" Margin="0,0,0,4" />
                                                 <TextBox Text="{Binding Seconds, UpdateSourceTrigger=PropertyChanged}" />
                                             </StackPanel>

@@ -78,12 +78,26 @@ public sealed class GameConfig
     public bool Enabled { get; set; } = true;
 }
 
-public sealed class HotkeyConfig
+public sealed class HotkeyConfig : System.ComponentModel.INotifyPropertyChanged
 {
+    private string _keys = "";
+    private string _action = "clip";
+
     /// <summary>e.g. "Ctrl+Alt+F9"</summary>
-    public string Keys { get; set; } = "";
+    public string Keys
+    {
+        get => _keys;
+        set { _keys = value; PropertyChanged?.Invoke(this, new(nameof(Keys))); }
+    }
+
     /// <summary>"clip" or "marker"</summary>
-    public string Action { get; set; } = "clip";
+    public string Action
+    {
+        get => _action;
+        set { _action = value; PropertyChanged?.Invoke(this, new(nameof(Action))); }
+    }
+
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     /// <summary>Clip length for the "clip" action.</summary>
     public int Seconds { get; set; } = 30;
     public string Label { get; set; } = "";

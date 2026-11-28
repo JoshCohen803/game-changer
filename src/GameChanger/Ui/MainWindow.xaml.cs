@@ -203,8 +203,7 @@ public partial class MainWindow : Window
             StatusTimer.Text = $"{_engine.RecordingTime:hh\\:mm\\:ss}";
             StatusTimer.Visibility = Visibility.Visible;
             StatusDetail.Text = "Press your clip hotkey to save the last moments.";
-            RecordButtonText.Text = "Stop recording";
-            RecordButtonIcon.Text = "\uE71A";
+            SetRecordButton(recording: true);
             ClipButton.IsEnabled = true;
         }
         else
@@ -216,11 +215,29 @@ public partial class MainWindow : Window
             StatusDetail.Text = games.Count > 0
                 ? $"Starts recording when {JoinNames(games)} opens."
                 : "Add a game in Games & apps, or click Record now.";
-            RecordButtonText.Text = "Record now";
-            RecordButtonIcon.Text = "\uE7C8";
+            SetRecordButton(recording: false);
             ClipButton.IsEnabled = false;
         }
         ClipButtonText.Text = $"Save clip ({FormatSeconds(FirstClipSeconds())})";
+    }
+
+    /// <summary>Record = accent button; while recording it becomes a neutral Stop button with a red icon.</summary>
+    private void SetRecordButton(bool recording)
+    {
+        if (recording)
+        {
+            RecordButton.ClearValue(StyleProperty);
+            RecordButtonText.Text = "Stop recording";
+            RecordButtonIcon.Text = "\uE71A";
+            RecordButtonIcon.Foreground = (Brush)FindResource("RecordBrush");
+        }
+        else
+        {
+            RecordButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            RecordButtonText.Text = "Record now";
+            RecordButtonIcon.Text = "\uE7C8";
+            RecordButtonIcon.ClearValue(TextBlock.ForegroundProperty);
+        }
     }
 
     private static string JoinNames(List<string> names) => names.Count switch
@@ -588,7 +605,6 @@ public partial class MainWindow : Window
         }
         _capturingFor.Keys = combo;
         _capturingFor = null;
-        HotkeysList.Items.Refresh();
         CaptureHint.Text = $"Set to {combo}.";
     }
 
@@ -842,8 +858,7 @@ public partial class MainWindow : Window
         StatusTimer.Text = "01:12:48";
         StatusTimer.Visibility = Visibility.Visible;
         StatusDetail.Text = "Press your clip hotkey to save the last moments.";
-        RecordButtonText.Text = "Stop recording";
-        RecordButtonIcon.Text = "\uE71A";
+        SetRecordButton(recording: true);
         ClipButton.IsEnabled = true;
         ClipButtonText.Text = "Save clip (last 30s)";
 
