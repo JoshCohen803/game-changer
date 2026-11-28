@@ -21,6 +21,9 @@
     <!-- WPF and WinForms share type names; keep WinForms out of the global usings. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <!-- WPF drops these from the implicit usings; the app uses them throughout. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>
