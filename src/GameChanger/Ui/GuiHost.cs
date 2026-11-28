@@ -317,6 +317,121 @@ internal static class GuiHost
         return exitCode;
     }
 
+    /// <summary>
+    /// CI end-to-end check of the editor: builds a real multi-segment session with two audio tracks,
+    /// then opens it, grabs still frames, plays, makes timeline thumbnails, saves a range and trims it.
+    /// </summary>
+    public static int SelfTestEditor(string folder)
+    {
+        var app = CreateApp();
+        var exitCode = 1;
+        Directory.CreateDirectory(folder);
+        var report = new System.Text.StringBuilder();
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        app.Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                var ffmpeg = Recording.Ffmpeg.Locate(new AppConfig()) ?? throw new InvalidOperationException("ffmpeg.exe not found");
+                var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"gc_editor_{Guid.NewGuid():N}")).FullName;
+                var session = Directory.CreateDirectory(Path.Combine(root, "sessions", "2026-01-01_12-00-00_Test")).FullName;
+
+                var make = await Recording.Ffmpeg.RunAsync(ffmpeg, new[]
+                {
+                    "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=30",
+                    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                    "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000",
+                    "-t", "20", "-map", "0:v", "-map", "1:a", "-map", "2:a",
+                    "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-f", "segment", "-segment_time", "5", "-segment_format", "matroska", "-reset_timestamps", "1",
+                    "-segment_list", Path.Combine(session, "segments.csv"), "-segment_list_type", "csv",
+                    Path.Combine(session, "seg_%05d.mkv"),
+                }, TimeSpan.FromMinutes(2));
+                if (make.ExitCode != 0) throw new InvalidOperationException("Couldn't make test session: " + make.StdErr);
+                File.WriteAllText(Path.Combine(session, "session.json"),
+                    "{\"game\":\"Test\",\"startedAtUtc\":\"2026-01-01T12:00:00Z\",\"audioTracks\":[\"Game\",\"Mic\"]}");
+                File.WriteAllText(Path.Combine(session, "markers.csv"), "4.000,moment\n9.500,clip 30s\n");
+                File.WriteAllText(Path.Combine(session, "scenes.csv"), "0.000,Clean\n10.000,Bodycam\n");
+
+                // 1. open
+                var media = await Editor.MediaSource.OpenSessionAsync(session, ffmpeg);
+                report.AppendLine($"Opened: {media.Duration:F2}s, {media.Width}x{media.Height}, tracks [{string.Join(", ", media.Tracks)}], {media.Markers.Count} markers, {media.Scenes.Count} scene marks");
+
+                using var player = new Editor.FfmpegPlayer(ffmpeg, media);
+                byte[]? last = null;
+                int frames = 0;
+                player.FrameReady += f => { last = (byte[])f.Clone(); Interlocked.Increment(ref frames); };
+
+                // 2. still frames (scrubbing) across segment boundaries
+                foreach (var t in new[] { 2.0, 12.3, 19.5 })
+                {
+                    last = null;
+                    player.Seek(t);
+                    for (int i = 0; i < 100 && last is null; i++) await Task.Delay(50);
+                    if (last is null) { report.AppendLine($"Still at {t}s: NO FRAME"); continue; }
+                    SaveBgra(Path.Combine(folder, $"editor-still-{t.ToString(inv)}s.png"), last, player.FrameWidth, player.FrameHeight);
+                    report.AppendLine($"Still at {t}s: ok ({player.FrameWidth}x{player.FrameHeight})");
+                }
+
+                // 3. playback timing
+                player.Seek(5.0);
+                await Task.Delay(300);
+                frames = 0;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                player.Play();
+                await Task.Delay(3000);
+                var pos = player.Position;
+                player.Pause();
+                report.AppendLine($"Played 3.0s wall time from 5.0s: position {pos:F2}s, {frames} frames shown ({frames / sw.Elapsed.TotalSeconds:F1} fps)");
+                if (last != null) SaveBgra(Path.Combine(folder, "editor-playing.png"), last, player.FrameWidth, player.FrameHeight);
+
+                // 4. thumbnails
+                int thumbs = 0;
+                await Editor.TimelineThumbnails.GenerateAsync(ffmpeg, media, 8, (_, _, _) => Interlocked.Increment(ref thumbs), CancellationToken.None);
+                report.AppendLine($"Timeline thumbnails: {thumbs} of 8");
+
+                // 5. save a range (7.5-13.5) with the Mic left out of the mix
+                var config = new AppConfig { RecordingsFolder = root };
+                var clip = await Recording.ClipSaver.SaveRangeAsync(config, ffmpeg, media.ToSessionRef(), 7.5, 13.5, "range", new HashSet<int> { 1 })
+                           ?? throw new InvalidOperationException("SaveRange returned nothing");
+                var cp = await Editor.MediaSource.Probe(ffmpeg, clip);
+                report.AppendLine($"Saved range: {Path.GetFileName(clip)} {cp.Duration:F2}s, tracks [{string.Join(", ", cp.Tracks)}]");
+                var info = Recording.ClipInfo.Load(clip);
+                report.AppendLine($"Clip info: starts {info?.StartedAtUtc:O}, scenes [{string.Join(", ", info?.Scenes.Select(m => $"{m.At:F1}s {m.Scene}") ?? Array.Empty<string>())}]");
+                foreach (var t in new[] { "0.2", "5.8" })
+                    await Recording.Ffmpeg.RunAsync(ffmpeg, new[] { "-hide_banner", "-loglevel", "error", "-y", "-ss", t, "-i", clip, "-frames:v", "1", "-vf", "scale=640:-2", Path.Combine(folder, $"range-clip-at-{t}s.png") });
+
+                // 6. trim that clip
+                var trimmed = await Recording.ClipSaver.TrimClipAsync(ffmpeg, clip, 1, 4) ?? throw new InvalidOperationException("Trim returned nothing");
+                var tp = await Editor.MediaSource.Probe(ffmpeg, trimmed);
+                report.AppendLine($"Trimmed: {Path.GetFileName(trimmed)} {tp.Duration:F2}s, tracks [{string.Join(", ", tp.Tracks)}]");
+                exitCode = 0;
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("FAILED: " + ex);
+            }
+            finally
+            {
+                File.WriteAllText(Path.Combine(folder, "selftest.txt"), report.ToString());
+                app.Shutdown();
+            }
+        });
+        app.Run();
+        return exitCode;
+    }
+
+    private static void SaveBgra(string path, byte[] bgra, int w, int h)
+    {
+        var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, bgra, w * 4);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
+
     private static void SavePng(string path, int w, int h, Action<System.Windows.Media.DrawingContext> draw)
     {
         var visual = new System.Windows.Media.DrawingVisual();

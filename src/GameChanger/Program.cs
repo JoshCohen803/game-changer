@@ -34,6 +34,10 @@ public static partial class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        var editorTest = Array.FindIndex(args, a => a.Equals("--selftest-editor", StringComparison.OrdinalIgnoreCase));
+        if (editorTest >= 0 && editorTest + 1 < args.Length)
+            return Ui.GuiHost.SelfTestEditor(args[editorTest + 1]);
+
         var selftest = Array.FindIndex(args, a => a.Equals("--selftest-export", StringComparison.OrdinalIgnoreCase));
         if (selftest >= 0 && selftest + 1 < args.Length)
             return Ui.GuiHost.SelfTestExport(args[selftest + 1]);

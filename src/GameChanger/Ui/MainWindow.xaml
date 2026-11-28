@@ -71,6 +71,12 @@
                             <TextBlock Text="Sessions" />
                         </StackPanel>
                     </ListBoxItem>
+                    <ListBoxItem Tag="editor">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" Margin="0,0,14,0" />
+                            <TextBlock Text="Editor" />
+                        </StackPanel>
+                    </ListBoxItem>
                     <ListBoxItem Tag="scenes">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" Text="&#xE8A9;" Margin="0,0,14,0" />
@@ -192,6 +198,7 @@
                                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" ToolTip="{Binding Path}">
                                         <Border.ContextMenu>
                                             <ContextMenu>
+                                                <MenuItem Header="Open in editor" Click="ClipEdit_Click" />
                                                 <MenuItem Header="Export with overlays..." Click="ClipExport_Click" />
                                                 <Separator />
                                                 <MenuItem Header="Play" Click="ClipPlay_Click" />
@@ -280,6 +287,12 @@
                                                 <CheckBox Grid.Column="4" Content="Keep" IsChecked="{Binding Keep, Mode=OneWay}" Click="SessionKeep_Click" VerticalAlignment="Center" Margin="0,0,12,0"
                                                           ToolTip="Kept sessions are never deleted automatically" />
                                                 <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Margin="0,0,6,0" Click="SessionEdit_Click" ToolTip="Open in the editor">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" FontSize="14" Margin="0,0,6,0" />
+                                                            <TextBlock Text="Edit" />
+                                                        </StackPanel>
+                                                    </Button>
                                                     <Button Margin="0,0,6,0" Click="SessionOpen_Click" ToolTip="Open folder">
                                                         <TextBlock Style="{StaticResource Icon}" Text="&#xE838;" FontSize="14" />
                                                     </Button>
@@ -296,6 +309,119 @@
                     </Grid>
                 </DockPanel>
 
+
+                <!-- ===== Editor ===== -->
+                <DockPanel x:Name="EditorPage" Margin="32,24,32,20" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock x:Name="EditorTitle" Style="{StaticResource PageTitle}" Text="Editor" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="EditorSubtitle" Style="{StaticResource PageSubtitle}" Margin="0,4,0,14"
+                                   Text="Open a session (Edit on the Sessions page) or a clip (right-click, Open in editor)." />
+                    </StackPanel>
+
+                    <!-- bottom: range + tracks + save -->
+                    <Border x:Name="EditorBottom" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="16,12" Margin="0,12,0,0">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="EditorExportButton" Margin="0,0,8,0" Click="EditorSaveExport_Click"
+                                        ToolTip="Save the selection as a clip, then add your scene's overlays">
+                                    <TextBlock Text="Save + overlays" />
+                                </Button>
+                                <Button x:Name="EditorSaveButton" Style="{DynamicResource AccentButtonStyle}" Click="EditorSave_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="14" Margin="0,0,8,0" />
+                                        <TextBlock x:Name="EditorSaveText" Text="Save as clip" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Margin="0,0,6,0" Click="SetIn_Click" ToolTip="Start the selection here (I)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE892;" FontSize="12" Margin="0,0,6,0" />
+                                        <TextBlock Text="Start" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Margin="0,0,6,0" Click="SetOut_Click" ToolTip="End the selection here (O)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="End" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE893;" FontSize="12" Margin="6,0,0,0" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Margin="0,0,14,0" Click="ClearRange_Click" ToolTip="Clear the selection">
+                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
+                                </Button>
+                                <TextBlock x:Name="RangeText" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Text="Set a start and end to make a clip." Margin="0,0,20,0" />
+                                <ItemsControl x:Name="TrackToggles" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Name}" IsChecked="{Binding On}" MinWidth="0" Margin="0,0,14,0"
+                                                      Click="TrackToggle_Click" ToolTip="Hear this track (and include it in the clip's mix)" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- timeline -->
+                    <Border x:Name="TimelineSlot" DockPanel.Dock="Bottom" Margin="0,10,0,0" />
+
+                    <!-- transport -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Margin="0,0,6,0" Click="ZoomOut_Click" ToolTip="Zoom out (mouse wheel on the timeline)">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE71F;" FontSize="14" />
+                            </Button>
+                            <Button Margin="0,0,6,0" Click="ZoomFit_Click" ToolTip="Show everything">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE9A6;" FontSize="14" />
+                            </Button>
+                            <Button Click="ZoomIn_Click" ToolTip="Zoom in">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE8A3;" FontSize="14" />
+                            </Button>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Margin="0,0,6,0" Click="PrevMarker_Click" ToolTip="Previous marker">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE892;" FontSize="14" />
+                            </Button>
+                            <Button Margin="0,0,6,0" Click="Back5_Click" ToolTip="Back 5 seconds (Left)">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xED3C;" FontSize="14" />
+                            </Button>
+                            <Button x:Name="PlayButton" Style="{DynamicResource AccentButtonStyle}" Width="56" Margin="0,0,6,0" Click="PlayPause_Click" ToolTip="Play / pause (Space)">
+                                <TextBlock x:Name="PlayIcon" Style="{StaticResource Icon}" Text="&#xE768;" FontSize="16" />
+                            </Button>
+                            <Button Margin="0,0,6,0" Click="Fwd5_Click" ToolTip="Forward 5 seconds (Right)">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xED3D;" FontSize="14" />
+                            </Button>
+                            <Button Margin="0,0,16,0" Click="NextMarker_Click" ToolTip="Next marker">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE893;" FontSize="14" />
+                            </Button>
+                            <TextBlock x:Name="EditorTimeText" VerticalAlignment="Center" FontFamily="Cascadia Mono, Consolas" FontSize="15"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="0:00.0 / 0:00" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- video -->
+                    <Border Background="#0E0F12" CornerRadius="8" ClipToBounds="True" MouseLeftButtonDown="EditorVideo_Click">
+                        <Grid>
+                            <Image x:Name="EditorVideo" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <StackPanel x:Name="EditorEmpty" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70F;" FontSize="44" HorizontalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                <TextBlock Text="Nothing open" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,6"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <TextBlock Style="{StaticResource Subtle}" TextAlignment="Center" MaxWidth="440"
+                                           Text="Click Edit on a session, or right-click a clip and choose Open in editor." />
+                            </StackPanel>
+                            <TextBlock x:Name="EditorLoading" Text="Loading..." Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </Border>
+                </DockPanel>
 
                 <!-- ===== Scenes ===== -->
                 <DockPanel x:Name="ScenesPage" Margin="32,24,32,20" Visibility="Collapsed">

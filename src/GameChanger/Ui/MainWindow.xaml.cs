@@ -100,6 +100,7 @@ public partial class MainWindow : Window
 
         _draft = ConfigStore.Clone(engine.Config);
         InitScenes();
+        InitEditor();
         LoadDraftIntoUi();
         LoadDevices();
         VersionLabel.Text = $"v{Updater.CurrentVersion}";
@@ -160,12 +161,14 @@ public partial class MainWindow : Window
         if (!_allowClose)
         {
             e.Cancel = true;
+            if (_player?.IsPlaying == true) { _player.Pause(); UpdatePlayIcon(); }
             Hide();
             HiddenToTray?.Invoke();
             return;
         }
         Log.Written -= OnLogWritten;
         _timer.Stop();
+        CloseEditorMedia();
         base.OnClosing(e);
     }
 
@@ -184,6 +187,12 @@ public partial class MainWindow : Window
         ClipsPage.Visibility = tag == "clips" ? Visibility.Visible : Visibility.Collapsed;
         SessionsPage.Visibility = tag == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         ScenesPage.Visibility = tag == "scenes" ? Visibility.Visible : Visibility.Collapsed;
+        EditorPage.Visibility = tag == "editor" ? Visibility.Visible : Visibility.Collapsed;
+        if (tag != "editor" && _player?.IsPlaying == true)
+        {
+            _player.Pause();
+            UpdatePlayIcon();
+        }
         GamesPage.Visibility = tag == "games" ? Visibility.Visible : Visibility.Collapsed;
         AudioPage.Visibility = tag == "audio" ? Visibility.Visible : Visibility.Collapsed;
         HotkeysPage.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
@@ -923,6 +932,7 @@ public partial class MainWindow : Window
             DeviceNames.Add(d);
 
         LoadSampleScenes();
+        LoadSampleEditor();
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]

@@ -124,6 +124,12 @@ jobs:
           Write-Host "Export self-test exit code: $($p2.ExitCode)"
           if (Test-Path "$shots/export/selftest.txt") { Get-Content "$shots/export/selftest.txt" }
           if ($p2.ExitCode -ne 0) { Write-Host "::warning::Export self-test failed" }
+          # End-to-end editor test (session playback, scrubbing, thumbnails, save range, trim)
+          $p3 = Start-Process publish/GameChanger.exe -ArgumentList '--selftest-editor', "`"$shots\editor`"" -PassThru
+          if (-not $p3.WaitForExit(300000)) { $p3.Kill(); Write-Host "::warning::Editor self-test timed out" }
+          Write-Host "Editor self-test exit code: $($p3.ExitCode)"
+          if (Test-Path "$shots/editor/selftest.txt") { Get-Content "$shots/editor/selftest.txt" }
+          if ($p3.ExitCode -ne 0) { Write-Host "::warning::Editor self-test failed" }
           Get-ChildItem $shots -Recurse | Format-Table FullName, Length
 
           Set-Content "$shots/README.md" "Screenshots from run $env:GITHUB_RUN_NUMBER ($env:GITHUB_SHA)."
