@@ -61,5 +61,34 @@
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
         </Style>
+
+        <!-- Quiet list selection (subtle fill + accent bar), like Windows 11 Settings -->
+            <Style x:Key="SubtleListItem" TargetType="ListBoxItem">
+                <Setter Property="Margin" Value="0,1" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Padding" Value="12,9" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Grid>
+                                <Border x:Name="Bg" CornerRadius="6" Background="Transparent" />
+                                <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left"
+                                        Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
+                                <ContentPresenter Margin="{TemplateBinding Padding}" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                    <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        
     </Application.Resources>
 </Application>

@@ -57,31 +57,7 @@
                 <ListBox x:Name="Nav" Background="Transparent" BorderThickness="0" SelectionChanged="Nav_SelectionChanged"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Margin" Value="0,1" />
-                            <Setter Property="Cursor" Value="Hand" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Grid>
-                                            <Border x:Name="Bg" CornerRadius="6" Background="Transparent" />
-                                            <Border x:Name="Pill" Width="3" Height="16" CornerRadius="2" HorizontalAlignment="Left"
-                                                    Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
-                                            <ContentPresenter Margin="12,9" />
-                                        </Grid>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bg" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SubtleListItem}" />
                     </ListBox.ItemContainerStyle>
                     <ListBoxItem Tag="clips" IsSelected="True">
                         <StackPanel Orientation="Horizontal">
@@ -354,7 +330,7 @@
                                             </Button>
                                             <TextBlock Text="Scenes" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                         </DockPanel>
-                                        <ListBox x:Name="ScenesList" MaxHeight="170" Background="Transparent" BorderThickness="0" SelectionChanged="ScenesList_SelectionChanged">
+                                        <ListBox x:Name="ScenesList" ItemContainerStyle="{StaticResource SubtleListItem}" MaxHeight="170" Background="Transparent" BorderThickness="0" SelectionChanged="ScenesList_SelectionChanged">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <TextBlock Text="{Binding Name}" />
@@ -381,7 +357,7 @@
                                     <StackPanel>
                                         <TextBlock Text="Sources" FontWeight="SemiBold" Margin="0,0,0,4" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                         <TextBlock Style="{StaticResource Subtle}" FontSize="12" Margin="0,0,0,8" Text="Lower in the list = drawn on top." />
-                                        <ListBox x:Name="SourcesList" MaxHeight="220" Background="Transparent" BorderThickness="0" SelectionChanged="SourcesList_SelectionChanged">
+                                        <ListBox x:Name="SourcesList" ItemContainerStyle="{StaticResource SubtleListItem}" MaxHeight="220" Background="Transparent" BorderThickness="0" SelectionChanged="SourcesList_SelectionChanged">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <StackPanel Orientation="Horizontal">
@@ -629,11 +605,11 @@
                                     <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,8">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="200" />
+                                                <ColumnDefinition Width="180" />
                                                 <ColumnDefinition Width="16" />
-                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="150" />
                                                 <ColumnDefinition Width="16" />
-                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="150" />
                                                 <ColumnDefinition Width="16" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
