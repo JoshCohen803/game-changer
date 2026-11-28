@@ -66,12 +66,49 @@ jobs:
           --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:Version=${{ steps.v.outputs.build }} -o publish
 
+      - name: Bundle FFmpeg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FFMPEG_TAG: "9.0.2"
+        run: |
+          $name = "ffmpeg-$env:FFMPEG_TAG-essentials_build.zip"
+          $release = gh api "repos/GyanD/codexffmpeg/releases/tags/$env:FFMPEG_TAG" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object { $_.name -eq $name }
+          if (-not $asset) { throw "$name not found in GyanD/codexffmpeg $env:FFMPEG_TAG" }
+          if (-not $asset.digest) { throw "GitHub published no checksum for $name" }
+
+          $zip = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ("sha256:$hash" -ne $asset.digest) { throw "Checksum mismatch for ${name}: got $hash, expected $($asset.digest)" }
+          Write-Host "FFmpeg download verified ($hash)"
+
+          $out = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          Expand-Archive $zip -DestinationPath $out
+          $exe = Get-ChildItem $out -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          $license = Get-ChildItem $out -Recurse -Filter "LICENSE*" | Select-Object -First 1
+
+          New-Item -ItemType Directory publish/tools -Force | Out-Null
+          Copy-Item $exe.FullName publish/tools/ffmpeg.exe
+          if ($license) { Copy-Item $license.FullName publish/tools/FFmpeg-LICENSE.txt }
+          Set-Content publish/tools/FFmpeg-README.txt @"
+          FFmpeg $env:FFMPEG_TAG (essentials build by Gyan Doshi, https://www.gyan.dev/ffmpeg/builds/).
+          FFmpeg runs as a separate program and is licensed under the GPL (see FFmpeg-LICENSE.txt).
+          Source code: https://ffmpeg.org/download.html and https://github.com/GyanD/codexffmpeg/releases/tag/$env:FFMPEG_TAG
+          "@
+
+          # Make sure this build can do what GameChanger needs.
+          $filters = & publish/tools/ffmpeg.exe -hide_banner -filters | Out-String
+          $encoders = & publish/tools/ffmpeg.exe -hide_banner -encoders | Out-String
+          if ($filters -notmatch 'ddagrab') { throw "Bundled FFmpeg has no ddagrab screen capture" }
+          if ($encoders -notmatch 'hevc_nvenc') { throw "Bundled FFmpeg has no hevc_nvenc encoder" }
+          & publish/tools/ffmpeg.exe -hide_banner -version | Select-Object -First 1
+
       - name: Package
         shell: pwsh
         run: |
           Copy-Item README.md, CHANGELOG.md publish/
-          New-Item -ItemType Directory publish/tools -Force | Out-Null
-          Set-Content publish/tools/PUT_FFMPEG_HERE.txt "Put ffmpeg.exe in this folder, or install FFmpeg on PATH (winget install Gyan.FFmpeg)."
           Get-ChildItem publish -Filter *.pdb | Remove-Item
           Compress-Archive -Path publish/* -DestinationPath GameChanger-win-x64.zip
           $hash = (Get-FileHash GameChanger-win-x64.zip -Algorithm SHA256).Hash.ToLower()

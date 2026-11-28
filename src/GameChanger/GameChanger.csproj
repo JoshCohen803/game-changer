@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>GameChanger</RootNamespace>
     <AssemblyName>GameChanger</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- Lets the project build on non-Windows CI; it only runs on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>

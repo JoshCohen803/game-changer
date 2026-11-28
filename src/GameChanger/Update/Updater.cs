@@ -190,15 +190,22 @@ public sealed class Updater : IDisposable
 
             SwapIn(newExe, backupVersion: CurrentVersion.ToString());
 
-            // Ship-along files (config.example.json, README, ...). config.json is never overwritten.
+            // Ship-along files (tools\ffmpeg.exe, config.example.json, README, ...). config.json is never overwritten.
             var stagingRoot = Path.GetDirectoryName(newExe)!;
-            foreach (var file in Directory.GetFiles(stagingRoot))
+            foreach (var file in Directory.GetFiles(stagingRoot, "*", SearchOption.AllDirectories))
             {
-                var name = Path.GetFileName(file);
-                if (name.Equals(ExeName, StringComparison.OrdinalIgnoreCase) || name.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+                var rel = Path.GetRelativePath(stagingRoot, file);
+                if (rel.Equals(ExeName, StringComparison.OrdinalIgnoreCase)
+                    || rel.Equals("config.json", StringComparison.OrdinalIgnoreCase)
+                    || rel.StartsWith("versions" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                     continue;
-                try { File.Copy(file, Path.Combine(AppFolder, name), overwrite: true); }
-                catch (Exception ex) { Log.Warn($"Couldn't update {name}: {ex.Message}"); }
+                var dest = Path.Combine(AppFolder, rel);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    File.Copy(file, dest, overwrite: true);
+                }
+                catch (Exception ex) { Log.Warn($"Couldn't update {rel}: {ex.Message}"); }
             }
 
             PruneBackups();

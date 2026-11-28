@@ -17,6 +17,12 @@ Every release must include, in the same push:
 The workflow fails the release if 2 or 3 is missing. Use semver; a version with a dash (`0.2.0-beta1`)
 becomes a pre-release. Pushes that don't change the version only build (artifact on the Actions run).
 
+## Bundled FFmpeg
+
+The release zip ships `tools\ffmpeg.exe`. The workflow downloads a pinned Gyan essentials build
+(`FFMPEG_TAG` in `.github/workflows/build.yml`), verifies GitHub's SHA-256 digest, and fails if it lacks
+`ddagrab` or `hevc_nvenc`. To move to a newer FFmpeg, change `FFMPEG_TAG` and note it in the changelog.
+
 ## Building here
 
 NuGet is blocked in the Claude sandbox, so `dotnet build` can't restore NAudio locally. Push and let the

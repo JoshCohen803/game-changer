@@ -3,6 +3,16 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.1.1 (2026-11-28)
+
+**New**
+- FFmpeg 9.0.2 now comes with GameChanger (in the `tools` folder). There's nothing extra to install: unzip and double-click `GameChanger.exe`.
+
+**Changed**
+- If an audio device in `config.json` can't be found, that one track is skipped with a warning instead of the whole recording failing to start.
+- When `GameChanger.exe` is double-clicked and hits an error, the window stays open so you can read it.
+- Updates now also update the files in the `tools` folder, so later versions can ship a newer FFmpeg.
+
 ## 0.1.0 (2026-11-28)
 
 First test build (Phase 1 function check).

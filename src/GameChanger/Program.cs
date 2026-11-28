@@ -33,6 +33,19 @@ public static class Program
 
     public static async Task<int> Main(string[] args)
     {
+        var code = await MainCore(args);
+        // Double-clicked (no arguments): keep the window open so errors can be read.
+        if (args.Length == 0 && code != 0 && !Console.IsInputRedirected)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Press Enter to close.");
+            Console.ReadLine();
+        }
+        return code;
+    }
+
+    private static async Task<int> MainCore(string[] args)
+    {
         var list = args.ToList();
         var configPath = TakeOption(list, "--config") ?? Path.Combine(AppContext.BaseDirectory, "config.json");
         var force = list.Remove("--force");
@@ -96,7 +109,7 @@ public static class Program
         var ffmpeg = Ffmpeg.Locate(config);
         if (ffmpeg is null)
         {
-            Log.Error("ffmpeg.exe not found. Put it in a \"tools\" folder next to GameChanger.exe, add it to PATH, or set ffmpegPath in config.json.");
+            Log.Error("ffmpeg.exe not found. It ships in the \"tools\" folder next to GameChanger.exe; re-download the release zip if it's missing.");
             return 1;
         }
 
@@ -359,7 +372,7 @@ public static class Program
             var example = Path.Combine(AppContext.BaseDirectory, "config.example.json");
             if (File.Exists(example)) File.Copy(example, path);
             else File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new AppConfig(), AppConfig.JsonOptions));
-            Console.WriteLine($"Created {path}. Edit it (audio devices, games, hotkeys), then run \"GameChanger check\".");
+            Console.WriteLine($"Created {path} with default settings (edit it to change audio devices, games or hotkeys).");
         }
         return AppConfig.Load(path);
     }

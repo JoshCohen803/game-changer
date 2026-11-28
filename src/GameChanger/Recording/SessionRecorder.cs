@@ -49,20 +49,21 @@ public sealed class SessionRecorder : IAsyncDisposable
 
         var tracks = new List<AudioTrackSource>();
         var pipePrefix = $"gamechanger_{Environment.ProcessId}_{DateTime.Now:HHmmss}";
-        try
+        int i = 0;
+        foreach (var t in config.EnabledTracks)
         {
-            int i = 0;
-            foreach (var t in config.EnabledTracks)
+            try
             {
-                var src = new AudioTrackSource(t, $"{pipePrefix}_{i++}");
+                var src = new AudioTrackSource(t, $"{pipePrefix}_{i}");
+                i++;
                 Log.Info($"Audio track {i}: \"{src.Name}\" <- {src.DeviceName}");
                 tracks.Add(src);
             }
-        }
-        catch
-        {
-            foreach (var t in tracks) t.Dispose();
-            throw;
+            catch (Exception ex)
+            {
+                // A missing device skips that track instead of stopping the whole recording.
+                Log.Warn($"{ex.Message} Recording without this track.");
+            }
         }
 
         var args = BuildArgs(config, folder, tracks);

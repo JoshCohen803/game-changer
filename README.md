@@ -12,27 +12,19 @@ A Windows game recorder in the style of Medal. It records your whole game sessio
 - One audio track per device. Works with Wave Link's virtual outputs (Game, Voice Chat, Music, etc.) and your mic.
 - Global hotkeys: save the last 30 s / 2 min / 5 min, or drop a marker. Clips are made by joining segments with no video re-encode.
 - Clips are MP4s with a mixed stereo track first (so Drive and Discord play sound) and each separate track after it
+- FFmpeg bundled; no separate install
 - Retention: deletes session footage after N days. Clips are kept, and a `keep` file protects a session.
 - Updates: check, install the latest or a specific version, and revert
 
-## Setup
+## Install
 
-1. **Get the app.** Download `GameChanger-win-x64.zip` from [Releases](../../releases) (or a test build from [Actions](../../actions)). Unzip it anywhere, e.g. `C:\Tools\GameChanger`. It's self-contained, so no .NET install is needed.
-2. **Get FFmpeg** (6.1 or newer, a "full" build). Either run `winget install Gyan.FFmpeg` (puts it on PATH), or put `ffmpeg.exe` in the `tools` folder next to `GameChanger.exe`.
-3. Open a terminal in that folder and run:
+1. Download `GameChanger-win-x64.zip` from [Releases](../../releases).
+2. Unzip it to a folder you'll keep, e.g. `C:\Tools\GameChanger`.
+3. Double-click `GameChanger.exe`.
 
-   ```
-   GameChanger devices
-   ```
+That's it. FFmpeg is included (in `tools\`), and the first run creates `config.json` with defaults for Wave Link (Game, Voice Chat) and the Wave XLR mic. If a device name doesn't match, that track is skipped and a warning says which one; run `GameChanger devices` to see the exact names and edit `config.json`.
 
-   This lists your audio devices. Run `GameChanger check` once to create `config.json`, then edit `audioTracks` so each `device` matches a name from the list (part of the name is enough).
-4. Run the checks:
-
-   ```
-   GameChanger check
-   ```
-
-   This tests FFmpeg, NVENC, a 3-second screen capture, every audio device and every hotkey.
+Windows SmartScreen may warn the first time because the exe isn't code-signed: click **More info -> Run anyway**.
 
 ## Function check (Phase 1 test list)
 
