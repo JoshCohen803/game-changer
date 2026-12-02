@@ -392,6 +392,15 @@ internal static class GuiHost
                 await Editor.TimelineThumbnails.GenerateAsync(ffmpeg, media, 8, (_, _, _) => Interlocked.Increment(ref thumbs), CancellationToken.None);
                 report.AppendLine($"Timeline thumbnails: {thumbs} of 8");
 
+                // 4b. waveforms (Game = 440 Hz tone, Mic = 880 Hz tone)
+                foreach (var track in media.SourceTracks)
+                {
+                    var peaks = await Editor.Waveforms.PeaksAsync(ffmpeg, media, track, CancellationToken.None);
+                    report.AppendLine(peaks is null
+                        ? $"Waveform {media.Tracks[track]}: NONE"
+                        : $"Waveform {media.Tracks[track]}: {peaks.Length} buckets, max {peaks.Max():F2}, avg {peaks.Average():F2}");
+                }
+
                 // 5. save a range (7.5-13.5) with the Mic left out of the mix
                 var config = new AppConfig { RecordingsFolder = root };
                 var clip = await Recording.ClipSaver.SaveRangeAsync(config, ffmpeg, media.ToSessionRef(), 7.5, 13.5, "range", new HashSet<int> { 1 })
@@ -407,6 +416,21 @@ internal static class GuiHost
                 var trimmed = await Recording.ClipSaver.TrimClipAsync(ffmpeg, clip, 1, 4) ?? throw new InvalidOperationException("Trim returned nothing");
                 var tp = await Editor.MediaSource.Probe(ffmpeg, trimmed);
                 report.AppendLine($"Trimmed: {Path.GetFileName(trimmed)} {tp.Duration:F2}s, tracks [{string.Join(", ", tp.Tracks)}]");
+
+                // 7. open the clip in the editor model, then trim it with the Mic muted
+                var clipMedia = await Editor.MediaSource.OpenClipAsync(clip, ffmpeg);
+                report.AppendLine($"Clip in editor: tracks [{string.Join(", ", clipMedia.Tracks)}], mutable sources [{string.Join(", ", clipMedia.SourceTracks.Select(i => clipMedia.Tracks[i]))}]");
+                var noMic = await Recording.ClipSaver.TrimClipAsync(ffmpeg, clip, 0, 5, clipMedia.Tracks, new HashSet<int> { 2 }, "no-mic")
+                            ?? throw new InvalidOperationException("Trim without mic returned nothing");
+                var np = await Editor.MediaSource.Probe(ffmpeg, noMic);
+                report.AppendLine($"Trimmed without Mic: {Path.GetFileName(noMic)} {np.Duration:F2}s, tracks [{string.Join(", ", np.Tracks)}]");
+                // The new mix should hold only the 440 Hz Game tone: compare its loudness to the Game track's.
+                foreach (var (label, map) in new[] { ("mix", "0:a:0"), ("game", "0:a:1"), ("mic", "0:a:2") })
+                {
+                    var vd = await Recording.Ffmpeg.RunAsync(ffmpeg, new[] { "-hide_banner", "-i", noMic, "-map", map, "-af", "volumedetect", "-f", "null", "-" });
+                    var mean = System.Text.RegularExpressions.Regex.Match(vd.StdErr, @"mean_volume:\s*(-?[\d.]+) dB");
+                    report.AppendLine($"  {label} mean volume: {(mean.Success ? mean.Groups[1].Value + " dB" : "?")}");
+                }
                 exitCode = 0;
             }
             catch (Exception ex)

@@ -3,6 +3,22 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.6.0 (2026-12-01)
+
+**New**
+- **Audio lanes in the editor:** every source (Game, Discord, Mic, ...) has its own lane under the timeline with its waveform and **M** (mute) and **S** (solo) buttons. Mute your mic and keep everything else, then save: the clip's mix leaves out whatever you muted, and every track is still kept separately.
+- This works for clips too, not just full sessions: open a clip in the editor and you get its separate tracks to mute.
+- **Easier clips:**
+  - **Drag across the thumbnails** to select a clip. A plain click still jumps there.
+  - **Quick** buttons (30s, 1m, 2m, 5m) select that much ending at the playhead.
+  - **Double-click a marker** to select the moment around it (30 seconds before to 5 seconds after). A single click jumps to it.
+  - Give the clip an optional **name** (used in the file name).
+  - Press **Enter** to save, and **Esc** to clear the selection.
+
+**Changed**
+- The editor now plays at full quality, up to 1080p with sharper scaling (it was 960 pixels wide).
+- The window opens a bit larger to make room for the audio lanes.
+
 ## 0.5.0 (2026-11-28)
 
 **New**

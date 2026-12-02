@@ -37,6 +37,14 @@ public sealed class MediaSource
     public bool HasMixTrack => !IsSession && Tracks.Count > 0 &&
         (Tracks[0].Equals("Mix", StringComparison.OrdinalIgnoreCase) || Tracks.Count > 1);
 
+    /// <summary>
+    /// The separate audio sources you can mute: every track of a session; for a clip, the tracks
+    /// after its mix (or its only track).
+    /// </summary>
+    public IReadOnlyList<int> SourceTracks => HasMixTrack && Tracks.Count >= 2
+        ? Enumerable.Range(1, Tracks.Count - 1).ToList()
+        : Enumerable.Range(0, Tracks.Count).ToList();
+
     /// <summary>FFmpeg input arguments, starting playback at the given time.</summary>
     public IEnumerable<string> InputArgs(double seekTo)
     {

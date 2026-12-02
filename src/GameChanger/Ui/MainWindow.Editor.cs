@@ -1,7 +1,6 @@
-using System.Collections.ObjectModel;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -12,30 +11,43 @@ using GameChanger.Util;
 
 namespace GameChanger.Ui;
 
-public sealed class TrackToggle
+/// <summary>One audio source in the editor: its lane, and whether it's muted or soloed.</summary>
+internal sealed class AudioLane
 {
-    public int Index { get; init; }
-    public string Name { get; init; } = "";
-    public bool On { get; set; } = true;
+    public required int Track { get; init; }
+    public required string Name { get; init; }
+    public required WaveformLane View { get; init; }
+    public required ToggleButton Mute { get; init; }
+    public required ToggleButton Solo { get; init; }
 }
 
-/// <summary>The Editor page: play a session or clip, scrub the timeline, pick a range, save it as a clip.</summary>
+/// <summary>
+/// The Editor page: play a session or clip at full quality, scrub the timeline, hear and mute each
+/// audio source on its own lane, pick a range (drag, quick lengths, markers) and save it as a clip.
+/// </summary>
 public partial class MainWindow
 {
+    private const double LabelColumn = 150;
+
     private Timeline _timeline = null!;
     private MediaSource? _media;
     private FfmpegPlayer? _player;
     private WriteableBitmap? _frame;
-    private CancellationTokenSource? _thumbCts;
+    private CancellationTokenSource? _loadCts;
     private DispatcherTimer _editorTimer = null!;
-    private readonly ObservableCollection<TrackToggle> _trackToggles = new();
+    private readonly List<AudioLane> _lanes = new();
     private bool _resumeAfterScrub;
+
+    private static readonly Color[] LaneColors =
+    {
+        Color.FromRgb(0x4C, 0xC2, 0xFF), Color.FromRgb(0x6C, 0xCB, 0x5F), Color.FromRgb(0xF7, 0xA8, 0x3E),
+        Color.FromRgb(0xC2, 0x7B, 0xE8), Color.FromRgb(0xFF, 0x7A, 0x8A), Color.FromRgb(0x4E, 0xD6, 0xC3),
+    };
 
     private void InitEditor()
     {
         _timeline = new Timeline();
-        TimelineSlot.Child = _timeline;
-        TrackToggles.ItemsSource = _trackToggles;
+        BuildTimelineArea();
 
         _timeline.SeekRequested += t =>
         {
@@ -55,6 +67,12 @@ public partial class MainWindow
             UpdatePlayIcon();
         };
         _timeline.RangeChanged += UpdateRangeText;
+        _timeline.MarkerDoubleClicked += m =>
+        {
+            // The moment around a marker: 30 s before it to 5 s after.
+            _timeline.SetRange(Math.Max(0, m.At - 30), Math.Min(_timeline.Duration, m.At + 5));
+            SeekTo(Math.Max(0, m.At - 30));
+        };
 
         _editorTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
         _editorTimer.Tick += (_, _) =>
@@ -65,16 +83,98 @@ public partial class MainWindow
             UpdateEditorTime(pos);
         };
         _editorTimer.Start();
-        TrackPanel.Visibility = Visibility.Collapsed;
 
         PreviewKeyDown += EditorKeyDown;
         SetEditorEnabled(false);
+        UpdateRangeText();
+    }
+
+    /// <summary>Label column on the left, timeline and one lane per audio source on the right.</summary>
+    private void BuildTimelineArea()
+    {
+        TimelineArea.Children.Clear();
+        TimelineArea.RowDefinitions.Clear();
+        TimelineArea.ColumnDefinitions.Clear();
+        TimelineArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelColumn) });
+        TimelineArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TimelineArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var labels = new Canvas { Height = _timeline.Height };
+        foreach (var (text, y) in new[] { ("Scenes", 22.0), ("Video", 64.0), ("Markers", 108.0) })
+        {
+            var tb = new TextBlock { Text = text, FontSize = 12 };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+            Canvas.SetTop(tb, y);
+            labels.Children.Add(tb);
+        }
+        TimelineArea.Children.Add(labels);
+
+        if (_timeline.Parent is Panel old) old.Children.Remove(_timeline);
+        Grid.SetColumn(_timeline, 1);
+        TimelineArea.Children.Add(_timeline);
+    }
+
+    private void AddLane(int track, string name, int colorIndex)
+    {
+        var row = TimelineArea.RowDefinitions.Count;
+        TimelineArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var mute = new ToggleButton { Content = "M", Width = 32, Padding = new Thickness(0, 4, 0, 4), Margin = new Thickness(0, 0, 4, 0), ToolTip = $"Mute {name}" };
+        var solo = new ToggleButton { Content = "S", Width = 32, Padding = new Thickness(0, 4, 0, 4), ToolTip = $"Hear only {name}" };
+        var title = new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0) };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        var swatch = new Border
+        {
+            Width = 4, Height = 24, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 8, 0),
+            Background = new SolidColorBrush(LaneColors[colorIndex % LaneColors.Length]),
+        };
+        var header = new DockPanel { Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(mute);
+        buttons.Children.Add(solo);
+        DockPanel.SetDock(buttons, Dock.Right);
+        DockPanel.SetDock(swatch, Dock.Left);
+        header.Children.Add(buttons);
+        header.Children.Add(swatch);
+        header.Children.Add(title);
+        Grid.SetRow(header, row);
+        TimelineArea.Children.Add(header);
+
+        var view = new WaveformLane(_timeline, LaneColors[colorIndex % LaneColors.Length]) { Margin = new Thickness(0, 6, 0, 0) };
+        Grid.SetRow(view, row);
+        Grid.SetColumn(view, 1);
+        TimelineArea.Children.Add(view);
+
+        var lane = new AudioLane { Track = track, Name = name, View = view, Mute = mute, Solo = solo };
+        mute.Click += (_, _) => ApplyLaneMutes();
+        solo.Click += (_, _) => ApplyLaneMutes();
+        _lanes.Add(lane);
+    }
+
+    /// <summary>Tracks you won't hear: muted ones, or everything not soloed when any lane is soloed.</summary>
+    private HashSet<int> SilencedTracks()
+    {
+        var anySolo = _lanes.Any(l => l.Solo.IsChecked == true);
+        return _lanes.Where(l => anySolo ? l.Solo.IsChecked != true : l.Mute.IsChecked == true).Select(l => l.Track).ToHashSet();
+    }
+
+    private void ApplyLaneMutes()
+    {
+        var silenced = SilencedTracks();
+        foreach (var l in _lanes) l.View.Muted = silenced.Contains(l.Track);
+        if (_player != null)
+        {
+            _player.MutedTracks.Clear();
+            foreach (var t in silenced) _player.MutedTracks.Add(t);
+            _player.RefreshAudio();
+        }
+        UpdateRangeText();
     }
 
     private void SetEditorEnabled(bool on)
     {
         EditorBottom.IsEnabled = on;
-        TimelineSlot.IsEnabled = on;
+        TimelineArea.IsEnabled = on;
         PlayButton.IsEnabled = on;
         EditorEmpty.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -111,24 +211,28 @@ public partial class MainWindow
             });
 
             EditorTitle.Text = media.IsSession ? media.Title : ClipRow.TitleFrom(media.Title);
-            EditorSubtitle.Text = media.IsSession
-                ? $"Full session  ·  {Timeline.Format(media.Duration)}  ·  {media.Markers.Count} marker{(media.Markers.Count == 1 ? "" : "s")}  ·  Space plays, I/O set start and end"
-                : $"Clip  ·  {Timeline.Format(media.Duration)}  ·  Space plays, I/O set start and end";
-
-            _trackToggles.Clear();
-            if (media.IsSession && media.Tracks.Count > 1)
-                for (int i = 0; i < media.Tracks.Count; i++) _trackToggles.Add(new TrackToggle { Index = i, Name = media.Tracks[i] });
-            TrackPanel.Visibility = _trackToggles.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            EditorExportButton.Visibility = Visibility.Visible;
+            var kind = media.IsSession ? "Full session" : "Clip";
+            EditorSubtitle.Text = $"{kind}  ·  {Timeline.Format(media.Duration)}  ·  {media.Width} x {media.Height}" +
+                                  (media.Markers.Count > 0 ? $"  ·  {media.Markers.Count} marker{(media.Markers.Count == 1 ? "" : "s")}" : "") +
+                                  "  ·  Drag across the thumbnails to select, Space plays";
             EditorSaveText.Text = media.IsSession ? "Save as clip" : "Save trimmed copy";
+            ClipNameBox.Text = "";
 
             _timeline.Load(media.Duration, media.Markers, media.Scenes);
+            BuildTimelineArea();
+            _lanes.Clear();
+            var tracks = media.SourceTracks;
+            for (int i = 0; i < tracks.Count; i++) AddLane(tracks[i], media.Tracks[tracks[i]], i);
+
             UpdateRangeText();
             UpdateEditorTime(0);
             SetEditorEnabled(true);
             _player.Seek(0);
             UpdatePlayIcon();
-            _ = LoadTimelineThumbnailsAsync(ffmpeg, media);
+
+            _loadCts = new CancellationTokenSource();
+            _ = LoadTimelineThumbnailsAsync(ffmpeg, media, _loadCts.Token);
+            _ = LoadWaveformsAsync(ffmpeg, media, _loadCts.Token);
         }
         catch (Exception ex)
         {
@@ -142,10 +246,8 @@ public partial class MainWindow
         }
     }
 
-    private async Task LoadTimelineThumbnailsAsync(string ffmpeg, MediaSource media)
+    private async Task LoadTimelineThumbnailsAsync(string ffmpeg, MediaSource media, CancellationToken ct)
     {
-        _thumbCts = new CancellationTokenSource();
-        var ct = _thumbCts.Token;
         var count = (int)Math.Clamp(media.Duration / 5, 12, 150);
         _timeline.SetThumbnailCount(count);
         try
@@ -168,16 +270,32 @@ public partial class MainWindow
         catch (OperationCanceledException) { }
     }
 
+    private async Task LoadWaveformsAsync(string ffmpeg, MediaSource media, CancellationToken ct)
+    {
+        var lanes = _lanes.ToList();
+        await Task.WhenAll(lanes.Select(lane => Task.Run(async () =>
+        {
+            try
+            {
+                var peaks = await Waveforms.PeaksAsync(ffmpeg, media, lane.Track, ct);
+                await Dispatcher.BeginInvoke(() => { if (_media == media) lane.View.Peaks = peaks; });
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Warn($"Couldn't draw the {lane.Name} waveform: {ex.Message}"); }
+        }, ct)));
+    }
+
     private void CloseEditorMedia()
     {
-        _thumbCts?.Cancel();
-        _thumbCts = null;
+        _loadCts?.Cancel();
+        _loadCts = null;
         _player?.Dispose();
         _player = null;
         _media = null;
         _frame = null;
         EditorVideo.Source = null;
-        _trackToggles.Clear();
+        _lanes.Clear();
+        BuildTimelineArea();
     }
 
     private void OnEditorFrame(byte[] data)
@@ -261,6 +379,8 @@ public partial class MainWindow
             case Key.Space: TogglePlayback(); break;
             case Key.I: SetIn_Click(this, e); break;
             case Key.O: SetOut_Click(this, e); break;
+            case Key.Escape: ClearRange_Click(this, e); break;
+            case Key.Enter: EditorSave_Click(this, e); break;
             case Key.Left: SeekTo(CurrentTime - (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 1.0 / FfmpegPlayer.Fps : 5)); break;
             case Key.Right: SeekTo(CurrentTime + (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 1.0 / FfmpegPlayer.Fps : 5)); break;
             case Key.Home: SeekTo(0); break;
@@ -287,6 +407,14 @@ public partial class MainWindow
 
     private void ClearRange_Click(object sender, RoutedEventArgs e) => _timeline.SetRange(null, null);
 
+    /// <summary>Quick lengths: select N seconds ending at the playhead.</summary>
+    private void QuickRange_Click(object sender, RoutedEventArgs e)
+    {
+        if (_media is null || (sender as FrameworkElement)?.Tag is not string tag || !int.TryParse(tag, out var seconds)) return;
+        var end = Math.Max(CurrentTime, Math.Min(seconds, _media.Duration));
+        _timeline.SetRange(Math.Max(0, end - seconds), end);
+    }
+
     private (double Start, double End)? SelectedRange()
     {
         if (_media is null || (_timeline.InPoint is null && _timeline.OutPoint is null)) return null;
@@ -298,19 +426,21 @@ public partial class MainWindow
     private void UpdateRangeText()
     {
         var r = SelectedRange();
+        var silenced = SilencedTracks();
+        var leftOut = _lanes.Where(l => silenced.Contains(l.Track)).Select(l => l.Name).ToList();
         RangeText.Text = r is { } x
-            ? $"{Timeline.Format(x.Start)} to {Timeline.Format(x.End)}  ·  {Timeline.Format(x.End - x.Start)} long"
-            : "Set a start and end to make a clip.";
+            ? $"{Timeline.Format(x.Start)} to {Timeline.Format(x.End)}  ·  {Timeline.Format(x.End - x.Start)} long" +
+              (leftOut.Count > 0 ? $"  ·  mix without {string.Join(", ", leftOut)}" : "")
+            : "Drag across the thumbnails to select a clip, or use Quick.";
         RangeText.ToolTip = "Clips are cut without re-encoding, so the start lands on the keyframe just before it (up to 1 second earlier).";
         EditorSaveButton.IsEnabled = EditorExportButton.IsEnabled = r is not null;
     }
 
-    private void TrackToggle_Click(object sender, RoutedEventArgs e)
+    private void ClipNameBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (_player is null) return;
-        _player.MutedTracks.Clear();
-        foreach (var t in _trackToggles.Where(t => !t.On)) _player.MutedTracks.Add(t.Index);
-        _player.RefreshAudio();
+        if (e.Key != Key.Enter) return;
+        EditorSave_Click(sender, e);
+        e.Handled = true;
     }
 
     // ---------- saving ----------
@@ -318,22 +448,32 @@ public partial class MainWindow
     private async Task<string?> SaveSelectionAsync()
     {
         if (_media is null || _engine.FfmpegPath is not { } ffmpeg || SelectedRange() is not { } r) return null;
+        var silenced = SilencedTracks();
+        if (_lanes.Count > 0 && silenced.Count == _lanes.Count)
+        {
+            MessageBox.Show(this, "Every audio track is muted. Turn at least one back on to save.", "Save clip");
+            return null;
+        }
         EditorSaveButton.IsEnabled = EditorExportButton.IsEnabled = false;
         RangeText.Text = "Saving...";
+        var label = ClipNameBox.Text.Trim();
         try
         {
-            string? output;
-            if (_media.IsSession)
+            string? output = _media.IsSession
+                ? await ClipSaver.SaveRangeAsync(_engine.Config, ffmpeg, _media.ToSessionRef(), r.Start, r.End, label, silenced)
+                : await ClipSaver.TrimClipAsync(ffmpeg, _media.Location, r.Start, r.End,
+                    _media.HasMixTrack ? _media.Tracks : null, _media.HasMixTrack ? silenced : null, label);
+            RefreshClips();
+            if (output is null)
             {
-                var excluded = _trackToggles.Where(t => !t.On).Select(t => t.Index).ToHashSet();
-                output = await ClipSaver.SaveRangeAsync(_engine.Config, ffmpeg, _media.ToSessionRef(), r.Start, r.End, "", excluded);
+                RangeText.Text = "Couldn't save. See Activity.";
             }
             else
             {
-                output = await ClipSaver.TrimClipAsync(ffmpeg, _media.Location, r.Start, r.End);
+                ClipNameBox.Text = "";
+                UpdateRangeText();
+                RangeText.Text = $"Saved {Path.GetFileName(output)}  ·  " + RangeText.Text;
             }
-            RangeText.Text = output is null ? "Couldn't save. See Activity." : $"Saved {Path.GetFileName(output)}";
-            RefreshClips();
             return output;
         }
         finally
@@ -384,21 +524,36 @@ public partial class MainWindow
             var bmp = SampleImage(192, 108, Color.FromRgb((byte)(hue / 2), (byte)(hue * 0.8), hue), Color.FromRgb(0x22, 0x24, 0x20));
             _timeline.SetThumbnail(i, (i + 0.5) * duration / count, bmp);
         }
+
+        BuildTimelineArea();
+        _lanes.Clear();
+        var rng = new Random(7);
+        var names = new[] { "Game", "Discord", "Mic" };
+        for (int i = 0; i < names.Length; i++)
+        {
+            AddLane(i, names[i], i);
+            var peaks = new float[(int)duration * 20];
+            for (int k = 0; k < peaks.Length; k++)
+            {
+                var talk = i == 0 ? 0.35 : (Math.Sin(k / (40.0 + i * 17)) > 0.2 ? 0.6 : 0.03);
+                peaks[k] = (float)Math.Clamp(talk * (0.5 + rng.NextDouble() * 0.6), 0, 1);
+            }
+            _lanes[i].View.Peaks = peaks;
+        }
+        _lanes[2].Mute.IsChecked = true;
+        foreach (var l in _lanes) l.View.Muted = l.Mute.IsChecked == true;
+
         _timeline.SetRange(2290, 2590);
         _timeline.SetPosition(2410);
 
-        EditorVideo.Source = SampleImage(960, 540, Color.FromRgb(0x5A, 0x7F, 0xA8), Color.FromRgb(0x2B, 0x2E, 0x26));
+        EditorVideo.Source = SampleImage(1920, 1080, Color.FromRgb(0x5A, 0x7F, 0xA8), Color.FromRgb(0x2B, 0x2E, 0x26));
         EditorTitle.Text = "FiveM  ·  Saturday, Nov 28, 8:28 PM";
-        EditorSubtitle.Text = "Full session  ·  1:12:48  ·  5 markers  ·  Space plays, I/O set start and end";
-        _trackToggles.Clear();
-        foreach (var (n, i) in new[] { ("Game", 0), ("Discord", 1), ("Mic", 2) }) _trackToggles.Add(new TrackToggle { Index = i, Name = n });
-        _trackToggles[1].On = false;
-        TrackToggles.Items.Refresh();
-        TrackPanel.Visibility = Visibility.Visible;
+        EditorSubtitle.Text = "Full session  ·  1:12:48  ·  2560 x 1440  ·  5 markers  ·  Drag across the thumbnails to select, Space plays";
         EditorEmpty.Visibility = Visibility.Collapsed;
-        EditorBottom.IsEnabled = TimelineSlot.IsEnabled = PlayButton.IsEnabled = true;
+        EditorBottom.IsEnabled = TimelineArea.IsEnabled = PlayButton.IsEnabled = true;
         EditorTimeText.Text = "40:10.0 / 1:12:48";
-        RangeText.Text = "38:10 to 43:10  ·  5:00 long";
+        RangeText.Text = "38:10 to 43:10  ·  5:00 long  ·  mix without Mic";
+        ClipNameBox.Text = "traffic-stop";
         EditorSaveButton.IsEnabled = EditorExportButton.IsEnabled = true;
     }
 

@@ -34,7 +34,7 @@ public sealed class FfmpegPlayer : IDisposable
     public bool IsPlaying { get; private set; }
     public double Duration => _source.Duration;
 
-    /// <summary>Track indexes left out of what you hear (sessions only; clips play their mix track).</summary>
+    /// <summary>Audio track indexes (from <see cref="MediaSource.SourceTracks"/>) left out of what you hear.</summary>
     public HashSet<int> MutedTracks { get; } = new();
 
     /// <summary>A decoded frame (BGRA, FrameWidth x FrameHeight). Raised on a background thread; copy it before returning.</summary>
@@ -42,7 +42,7 @@ public sealed class FfmpegPlayer : IDisposable
     /// <summary>Playback reached the end.</summary>
     public event Action? Ended;
 
-    public FfmpegPlayer(string ffmpeg, MediaSource source, int maxWidth = 960)
+    public FfmpegPlayer(string ffmpeg, MediaSource source, int maxWidth = 1920)
     {
         _ffmpeg = ffmpeg;
         _source = source;
@@ -134,7 +134,7 @@ public sealed class FfmpegPlayer : IDisposable
 
         var args = new List<string> { "-hide_banner", "-loglevel", "error", "-hwaccel", "auto" };
         args.AddRange(_source.InputArgs(seconds));
-        args.AddRange(new[] { "-an", "-frames:v", "1", "-vf", $"scale={FrameWidth}:{FrameHeight},format=bgra", "-f", "rawvideo", "pipe:1" });
+        args.AddRange(new[] { "-an", "-frames:v", "1", "-vf", $"scale={FrameWidth}:{FrameHeight}:flags=lanczos,format=bgra", "-f", "rawvideo", "pipe:1" });
 
         var psi = NewStartInfo(args);
         using var p = Process.Start(psi);
@@ -160,7 +160,7 @@ public sealed class FfmpegPlayer : IDisposable
         vargs.AddRange(_source.InputArgs(at));
         vargs.AddRange(new[]
         {
-            "-an", "-vf", $"scale={FrameWidth}:{FrameHeight}:flags=fast_bilinear,fps={Fps},format=bgra",
+            "-an", "-vf", $"scale={FrameWidth}:{FrameHeight}:flags=bicubic,fps={Fps},format=bgra",
             "-f", "rawvideo", "pipe:1",
         });
         _video = Process.Start(NewStartInfo(vargs));
@@ -202,26 +202,19 @@ public sealed class FfmpegPlayer : IDisposable
 
     private List<string>? AudioArgs(double at)
     {
-        var n = _source.Tracks.Count;
-        if (n == 0) return null;
+        if (_source.Tracks.Count == 0) return null;
         var args = new List<string> { "-hide_banner", "-loglevel", "error" };
         args.AddRange(_source.InputArgs(at));
         args.Add("-vn");
 
-        if (_source.HasMixTrack)
-        {
-            args.AddRange(new[] { "-map", "0:a:0" });
-        }
+        // Play the separate sources (not a clip's pre-made mix) so any of them can be muted.
+        var included = _source.SourceTracks.Where(i => !MutedTracks.Contains(i)).ToList();
+        if (included.Count == 0) return null;
+        if (included.Count == 1) args.AddRange(new[] { "-map", $"0:a:{included[0]}" });
         else
         {
-            var included = Enumerable.Range(0, n).Where(i => !MutedTracks.Contains(i)).ToList();
-            if (included.Count == 0) return null;
-            if (included.Count == 1) args.AddRange(new[] { "-map", $"0:a:{included[0]}" });
-            else
-            {
-                var inputs = string.Concat(included.Select(i => $"[0:a:{i}]"));
-                args.AddRange(new[] { "-filter_complex", $"{inputs}amix=inputs={included.Count}:normalize=0[a]", "-map", "[a]" });
-            }
+            var inputs = string.Concat(included.Select(i => $"[0:a:{i}]"));
+            args.AddRange(new[] { "-filter_complex", $"{inputs}amix=inputs={included.Count}:normalize=0[a]", "-map", "[a]" });
         }
         args.AddRange(new[] { "-ac", "2", "-ar", SampleRate.ToString(CultureInfo.InvariantCulture), "-f", "f32le", "pipe:1" });
         return args;

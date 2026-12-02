@@ -17,8 +17,10 @@ internal sealed class Timeline : FrameworkElement
     private const double RulerH = 20, SceneY = 22, SceneH = 16, StripY = 42, StripH = 64, MarkerY = 110;
     private readonly Dictionary<int, (double At, ImageSource Image)> _thumbs = new();
     private int _thumbCount;
-    private enum Drag { None, Seek, In, Out }
+    private enum Drag { None, Seek, In, Out, Select }
     private Drag _drag;
+    private double _downX, _anchor;
+    private bool _selectMoved;
 
     public double Duration { get; private set; } = 1;
     public double Position { get; private set; }
@@ -32,6 +34,25 @@ internal sealed class Timeline : FrameworkElement
     public event Action<double>? SeekRequested;
     public event Action<double>? ScrubEnded;
     public event Action? RangeChanged;
+    /// <summary>Anything visible changed (view, playhead, range): the audio lanes redraw with it.</summary>
+    public event Action? Changed;
+    /// <summary>A marker was double-clicked.</summary>
+    public event Action<TimelineMarker>? MarkerDoubleClicked;
+
+    private void Redraw()
+    {
+        InvalidateVisual();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Scrubbing from an audio lane (same width and time scale as the timeline).</summary>
+    public void ScrubTo(double seconds, bool finished)
+    {
+        Position = Math.Clamp(seconds, 0, Duration);
+        Redraw();
+        SeekRequested?.Invoke(Position);
+        if (finished) ScrubEnded?.Invoke(Position);
+    }
 
     public Timeline()
     {
@@ -54,20 +75,20 @@ internal sealed class Timeline : FrameworkElement
         InPoint = OutPoint = null;
         _thumbs.Clear();
         _thumbCount = 0;
-        InvalidateVisual();
+        Redraw();
     }
 
     public void SetThumbnailCount(int count)
     {
         _thumbCount = count;
         _thumbs.Clear();
-        InvalidateVisual();
+        Redraw();
     }
 
     public void SetThumbnail(int index, double at, ImageSource image)
     {
         _thumbs[index] = (at, image);
-        InvalidateVisual();
+        Redraw();
     }
 
     public void SetPosition(double seconds)
@@ -80,7 +101,7 @@ internal sealed class Timeline : FrameworkElement
             ViewStart = Math.Clamp(Position - span * 0.1, 0, Math.Max(0, Duration - span));
             ViewEnd = ViewStart + span;
         }
-        InvalidateVisual();
+        Redraw();
     }
 
     public void SetRange(double? inPoint, double? outPoint)
@@ -88,7 +109,7 @@ internal sealed class Timeline : FrameworkElement
         InPoint = inPoint is { } a ? Math.Clamp(a, 0, Duration) : null;
         OutPoint = outPoint is { } b ? Math.Clamp(b, 0, Duration) : null;
         if (InPoint > OutPoint) (InPoint, OutPoint) = (OutPoint, InPoint);
-        InvalidateVisual();
+        Redraw();
         RangeChanged?.Invoke();
     }
 
@@ -99,14 +120,14 @@ internal sealed class Timeline : FrameworkElement
         var ratio = (center - ViewStart) / Math.Max(0.001, ViewEnd - ViewStart);
         ViewStart = Math.Clamp(center - span * ratio, 0, Duration - span);
         ViewEnd = ViewStart + span;
-        InvalidateVisual();
+        Redraw();
     }
 
     public void ZoomToFit()
     {
         ViewStart = 0;
         ViewEnd = Duration;
-        InvalidateVisual();
+        Redraw();
     }
 
     // ---------- mapping ----------
@@ -262,29 +283,64 @@ internal sealed class Timeline : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         Focus();
-        var x = e.GetPosition(this).X;
+        var p = e.GetPosition(this);
+        var x = p.X;
+        _downX = x;
+
+        // Markers: click to jump, double-click to select the moment around it.
+        if (p.Y >= MarkerY - 4)
+        {
+            var hit = Markers.OrderBy(m => Math.Abs(X(m.At) - x)).FirstOrDefault(m => Math.Abs(X(m.At) - x) < 9);
+            if (hit != null)
+            {
+                if (e.ClickCount >= 2) MarkerDoubleClicked?.Invoke(hit);
+                else ScrubTo(hit.At, finished: true);
+                e.Handled = true;
+                return;
+            }
+        }
+
         _drag = InPoint is { } a && Math.Abs(X(a) - x) < 8 ? Drag.In
               : OutPoint is { } b && Math.Abs(X(b) - x) < 8 ? Drag.Out
+              : p.Y >= StripY && p.Y <= StripY + StripH ? Drag.Select
               : Drag.Seek;
         CaptureMouse();
-        Apply(x);
+        if (_drag == Drag.Select)
+        {
+            _anchor = T(x);
+            _selectMoved = false;
+        }
+        else Apply(x);
         e.Handled = true;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        var x = e.GetPosition(this).X;
-        if (_drag != Drag.None && e.LeftButton == MouseButtonState.Pressed) Apply(x);
-        else
+        var p = e.GetPosition(this);
+        var x = p.X;
+        if (_drag != Drag.None && e.LeftButton == MouseButtonState.Pressed)
         {
-            var nearEdge = (InPoint is { } a && Math.Abs(X(a) - x) < 8) || (OutPoint is { } b && Math.Abs(X(b) - x) < 8);
-            Cursor = nearEdge ? Cursors.SizeWE : Cursors.Hand;
+            Apply(x);
+            return;
         }
+        var nearEdge = (InPoint is { } a && Math.Abs(X(a) - x) < 8) || (OutPoint is { } b && Math.Abs(X(b) - x) < 8);
+        var inStrip = p.Y >= StripY && p.Y <= StripY + StripH;
+        Cursor = nearEdge ? Cursors.SizeWE : inStrip ? Cursors.IBeam : Cursors.Hand;
+        ToolTip = inStrip && !nearEdge ? "Drag to select a clip; click to jump here"
+                : p.Y >= MarkerY - 4 ? "Click a marker to jump to it; double-click to select the moment around it"
+                : null;
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
-        if (_drag == Drag.Seek) ScrubEnded?.Invoke(Position);
+        var x = e.GetPosition(this).X;
+        if (_drag == Drag.Select && !_selectMoved)
+        {
+            // A click, not a drag: jump there.
+            _drag = Drag.Seek;
+            Apply(x);
+        }
+        if (_drag is Drag.Seek or Drag.Select) ScrubEnded?.Invoke(Position);
         _drag = Drag.None;
         ReleaseMouseCapture();
     }
@@ -302,9 +358,17 @@ internal sealed class Timeline : FrameworkElement
                 SetRange(InPoint, Math.Max(t, (InPoint ?? 0) + 0.5));
                 SeekRequested?.Invoke(OutPoint ?? t);
                 break;
+            case Drag.Select:
+                if (!_selectMoved && Math.Abs(x - _downX) < 4) return;
+                _selectMoved = true;
+                SetRange(Math.Min(_anchor, t), Math.Max(_anchor, t));
+                Position = t;
+                Redraw();
+                SeekRequested?.Invoke(t);
+                break;
             case Drag.Seek:
                 Position = t;
-                InvalidateVisual();
+                Redraw();
                 SeekRequested?.Invoke(t);
                 break;
         }
@@ -318,7 +382,7 @@ internal sealed class Timeline : FrameworkElement
             var shift = -Math.Sign(e.Delta) * span * 0.15;
             ViewStart = Math.Clamp(ViewStart + shift, 0, Math.Max(0, Duration - span));
             ViewEnd = ViewStart + span;
-            InvalidateVisual();
+            Redraw();
         }
         else
         {

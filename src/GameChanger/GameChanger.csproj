@@ -12,7 +12,7 @@
     <AssemblyName>GameChanger</AssemblyName>
     <StartupObject>GameChanger.Program</StartupObject>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <!-- Application.ThemeMode (Fluent theme) is marked experimental in WPF. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <!-- Lets the project build on non-Windows CI; it only runs on Windows. -->

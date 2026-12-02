@@ -2,7 +2,7 @@
 
 A Windows game recorder in the style of Medal. It records your whole game session to disk while the game runs, saves clips from a hotkey or Stream Deck, gives each audio source (game, Discord, mic) its own track, and updates itself from GitHub Releases.
 
-**Status (v0.5):** recording, clipping, an editor with a timeline, a tray icon and window, and scenes with HTML/image overlays added on export. The editor and Google Drive upload come in later phases.
+**Status (v0.6):** recording, clipping, an editor with a timeline, a tray icon and window, and scenes with HTML/image overlays added on export. The editor and Google Drive upload come in later phases.
 
 ## What it does
 
@@ -12,7 +12,7 @@ A Windows game recorder in the style of Medal. It records your whole game sessio
 - One audio track per device: works with Wave Link's virtual outputs (Game, Voice Chat, Music, ...) and your mic
 - Hotkeys (and Stream Deck hotkey buttons) save the last 30 s / 2 min / 5 min or drop a marker; clips are made without re-encoding video
 - Clips are MP4s with a mixed stereo track first (so Drive/Discord play sound) and each separate track after it
-- Editor: play and scrub whole sessions or clips on a timeline with thumbnails, markers and scene bands; pick a start/end and save it as a clip
+- Editor: play and scrub whole sessions or clips on a timeline with thumbnails, markers, scene bands and an audio lane per source (mute/solo); drag to select and save it as a clip
 - Scenes of HTML pages and images: drag/resize on a live preview (pop-out too), switch with hotkeys while playing
 - Export with overlays: HTML pages are rendered with their clock replayed at the recording's real time (body-cam timers stay accurate)
 - Tray icon with Record now / Save clip, and a "clip saved" notification

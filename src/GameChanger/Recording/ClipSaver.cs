@@ -146,8 +146,15 @@ public static class ClipSaver
         }
     }
 
-    /// <summary>Saves part of an existing clip as a new clip (stream copy; the start lands on the nearest keyframe before).</summary>
-    public static async Task<string?> TrimClipAsync(string ffmpeg, string clip, double start, double end)
+    /// <summary>
+    /// Saves part of an existing clip as a new clip. Video is copied (the start lands on the keyframe
+    /// just before). When tracks are left out, the clip's mix is rebuilt from the remaining tracks;
+    /// all separate tracks are still kept.
+    /// </summary>
+    /// <param name="trackNames">All of the clip's audio tracks, mix first.</param>
+    /// <param name="excludeFromMix">Indexes (1 and up) of tracks to leave out of the new mix.</param>
+    public static async Task<string?> TrimClipAsync(string ffmpeg, string clip, double start, double end,
+        IReadOnlyList<string>? trackNames = null, ISet<int>? excludeFromMix = null, string label = "")
     {
         var inv = CultureInfo.InvariantCulture;
         var length = end - start;
@@ -156,13 +163,53 @@ public static class ClipSaver
             Log.Warn("Clip is too short.");
             return null;
         }
-        var output = UniquePath(Path.Combine(Path.GetDirectoryName(clip)!, Path.GetFileNameWithoutExtension(clip) + "_trim.mp4"));
-        var result = await Ffmpeg.RunAsync(ffmpeg, new[]
+        var suffix = string.IsNullOrWhiteSpace(label) ? "trim" : Glob.SafeFileName(label);
+        var output = UniquePath(Path.Combine(Path.GetDirectoryName(clip)!, $"{Path.GetFileNameWithoutExtension(clip)}_{suffix}.mp4"));
+
+        var args = new List<string>
         {
             "-hide_banner", "-loglevel", "error", "-y",
             "-ss", start.ToString("F3", inv), "-i", clip, "-t", length.ToString("F3", inv),
-            "-map", "0", "-c", "copy", "-movflags", "+faststart", output,
-        }, TimeSpan.FromMinutes(10));
+        };
+
+        var n = trackNames?.Count ?? 0;
+        var separate = Enumerable.Range(1, Math.Max(0, n - 1)).ToList();
+        var remixing = excludeFromMix is { Count: > 0 } && separate.Count >= 1;
+        if (remixing)
+        {
+            var included = separate.Where(i => !excludeFromMix!.Contains(i)).ToList();
+            if (included.Count == 0)
+            {
+                Log.Warn("Every audio track is muted; turn at least one back on.");
+                return null;
+            }
+            var mix = included.Count == 1
+                ? $"[0:a:{included[0]}]anull[mix]"
+                : $"{string.Concat(included.Select(i => $"[0:a:{i}]"))}amix=inputs={included.Count}:normalize=0:duration=longest[mix]";
+            args.AddRange(new[] { "-filter_complex", mix, "-map", "0:v:0", "-map", "[mix]" });
+            foreach (var i in separate) args.AddRange(new[] { "-map", $"0:a:{i}" });
+            args.AddRange(new[]
+            {
+                "-c:v", "copy", "-c:a", "copy", "-c:a:0", "aac", "-b:a:0", "192k",
+                "-metadata:s:a:0", "title=Mix", "-metadata:s:a:0", "handler_name=Mix", "-disposition:a:0", "default",
+            });
+            for (int k = 0; k < separate.Count; k++)
+            {
+                var name = trackNames![separate[k]];
+                args.AddRange(new[]
+                {
+                    $"-metadata:s:a:{k + 1}", $"title={name}", $"-metadata:s:a:{k + 1}", $"handler_name={name}",
+                    $"-disposition:a:{k + 1}", "0",
+                });
+            }
+        }
+        else
+        {
+            args.AddRange(new[] { "-map", "0", "-c", "copy" });
+        }
+        args.AddRange(new[] { "-movflags", "+faststart", output });
+
+        var result = await Ffmpeg.RunAsync(ffmpeg, args, TimeSpan.FromMinutes(10));
         if (result.ExitCode != 0 || !File.Exists(output))
         {
             Log.Error($"Trim failed: {result.StdErr.Trim()}");

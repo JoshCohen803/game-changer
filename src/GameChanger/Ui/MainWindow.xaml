@@ -1,7 +1,7 @@
 <Window x:Class="GameChanger.Ui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GameChanger" Width="1200" Height="780" MinWidth="960" MinHeight="600"
+        Title="GameChanger" Width="1280" Height="880" MinWidth="960" MinHeight="640"
         Icon="pack://application:,,,/Assets/app.ico"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
     <Grid>
@@ -313,69 +313,67 @@
                 <!-- ===== Editor ===== -->
                 <DockPanel x:Name="EditorPage" Margin="32,24,32,20" Visibility="Collapsed">
                     <StackPanel DockPanel.Dock="Top">
-                        <DockPanel>
-                            <StackPanel x:Name="TrackPanel" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Hear:" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                            <ItemsControl x:Name="TrackToggles" VerticalAlignment="Center" Margin="0">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <StackPanel Orientation="Horizontal" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <CheckBox Content="{Binding Name}" IsChecked="{Binding On}" MinWidth="0" Margin="0,0,14,0"
-                                                              Click="TrackToggle_Click" ToolTip="Hear this track (and include it in the clip's mix)" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                            </StackPanel>
-                            <TextBlock x:Name="EditorTitle" Style="{StaticResource PageTitle}" Text="Editor" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
+                        <TextBlock x:Name="EditorTitle" Style="{StaticResource PageTitle}" Text="Editor" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="EditorSubtitle" Style="{StaticResource PageSubtitle}" Margin="0,4,0,14"
                                    Text="Open a session (Edit on the Sessions page) or a clip (right-click, Open in editor)." />
                     </StackPanel>
 
-                    <!-- bottom: range + tracks + save -->
+                    <!-- bottom: make a clip -->
                     <Border x:Name="EditorBottom" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="16,12" Margin="0,12,0,0">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button x:Name="EditorExportButton" Margin="0,0,8,0" Click="EditorSaveExport_Click"
-                                        ToolTip="Save the selection as a clip, then add your scene's overlays">
-                                    <TextBlock Text="Save + overlays" />
-                                </Button>
-                                <Button x:Name="EditorSaveButton" Style="{DynamicResource AccentButtonStyle}" Click="EditorSave_Click">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="14" Margin="0,0,8,0" />
-                                        <TextBlock x:Name="EditorSaveText" Text="Save as clip" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Margin="0,0,6,0" Click="SetIn_Click" ToolTip="Start the selection here (I)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE892;" FontSize="12" Margin="0,0,6,0" />
-                                        <TextBlock Text="Start" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Margin="0,0,6,0" Click="SetOut_Click" ToolTip="End the selection here (O)">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="End" />
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE893;" FontSize="12" Margin="6,0,0,0" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Margin="0,0,14,0" Click="ClearRange_Click" ToolTip="Clear the selection">
-                                    <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
-                                </Button>
-                                <TextBlock x:Name="RangeText" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                           Text="Set a start and end to make a clip." Margin="0,0,20,0" TextTrimming="CharacterEllipsis" />
-
-                            </StackPanel>
-                        </DockPanel>
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Quick:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               ToolTip="Select this much, ending at the playhead" />
+                                    <Button Content="30s" Tag="30" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 30 seconds before the playhead" />
+                                    <Button Content="1m" Tag="60" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the minute before the playhead" />
+                                    <Button Content="2m" Tag="120" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 2 minutes before the playhead" />
+                                    <Button Content="5m" Tag="300" Click="QuickRange_Click" ToolTip="Select the 5 minutes before the playhead" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Margin="0,0,6,0" Click="SetIn_Click" ToolTip="Start the selection at the playhead (I)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE892;" FontSize="12" Margin="0,0,6,0" />
+                                            <TextBlock Text="Start" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Margin="0,0,6,0" Click="SetOut_Click" ToolTip="End the selection at the playhead (O)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="End" />
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE893;" FontSize="12" Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Margin="0,0,14,0" Click="ClearRange_Click" ToolTip="Clear the selection (Esc)">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
+                                    </Button>
+                                    <TextBlock x:Name="RangeText" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Text="Drag across the thumbnails to select a clip." TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,10,0,0">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="EditorExportButton" Margin="12,0,8,0" Click="EditorSaveExport_Click"
+                                            ToolTip="Save the selection as a clip, then add your scene's overlays">
+                                        <TextBlock Text="Save + overlays" />
+                                    </Button>
+                                    <Button x:Name="EditorSaveButton" Style="{DynamicResource AccentButtonStyle}" Click="EditorSave_Click" ToolTip="Save the selection (Enter)">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="14" Margin="0,0,8,0" />
+                                            <TextBlock x:Name="EditorSaveText" Text="Save as clip" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <TextBox x:Name="ClipNameBox" KeyDown="ClipNameBox_KeyDown" ToolTip="Optional. Used in the file name, e.g. traffic-stop" />
+                            </DockPanel>
+                        </StackPanel>
                     </Border>
 
-                    <!-- timeline -->
-                    <Border x:Name="TimelineSlot" DockPanel.Dock="Bottom" Margin="0,10,0,0" />
+                    <!-- timeline + audio lanes (built in code) -->
+                    <ScrollViewer x:Name="TimelineScroll" DockPanel.Dock="Bottom" Margin="0,10,0,0" MaxHeight="300"
+                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid x:Name="TimelineArea" />
+                    </ScrollViewer>
 
                     <!-- transport -->
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
