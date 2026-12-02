@@ -18,7 +18,7 @@ internal sealed class WaveformLane : FrameworkElement
 
     private static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
     private static readonly Brush Back = Frozen(Color.FromRgb(0x1B, 0x1C, 0x20));
-    private static readonly Brush MutedWave = Frozen(Color.FromArgb(0x55, 0x9A, 0x9D, 0xA3));
+    private static readonly Brush MutedWave = Frozen(Color.FromArgb(0x70, 0x9A, 0x9D, 0xA3));
     private static readonly Brush Shade = Frozen(Color.FromArgb(0x90, 0x10, 0x11, 0x14));
     private static readonly Brush Playhead = Frozen(Color.FromRgb(0xFF, 0x4D, 0x4D));
     private static readonly Brush Loading = Frozen(Color.FromArgb(0x60, 0xFF, 0xFF, 0xFF));
@@ -68,8 +68,16 @@ internal sealed class WaveformLane : FrameworkElement
                 {
                     int b0 = (int)(T(x) / duration * peaks.Length);
                     int b1 = Math.Max(b0 + 1, (int)(T(x + 2) / duration * peaks.Length));
-                    float v = 0;
-                    for (int b = Math.Max(0, b0); b < Math.Min(peaks.Length, b1); b++) v = Math.Max(v, peaks[b]);
+                    // Blend of average and peak: zoomed out you still see where the talking is.
+                    float max = 0, sum = 0;
+                    int n = 0;
+                    for (int b = Math.Max(0, b0); b < Math.Min(peaks.Length, b1); b++)
+                    {
+                        max = Math.Max(max, peaks[b]);
+                        sum += peaks[b];
+                        n++;
+                    }
+                    var v = n == 0 ? 0 : 0.65 * (sum / n) + 0.35 * max;
                     var y = Math.Max(0.5, Math.Sqrt(v) * amp); // sqrt: quiet sounds stay visible
                     tops.Add(new Point(x, mid - y));
                 }

@@ -535,8 +535,11 @@ public partial class MainWindow
             var peaks = new float[(int)duration * 20];
             for (int k = 0; k < peaks.Length; k++)
             {
-                var talk = i == 0 ? 0.35 : (Math.Sin(k / (40.0 + i * 17)) > 0.2 ? 0.6 : 0.03);
-                peaks[k] = (float)Math.Clamp(talk * (0.5 + rng.NextDouble() * 0.6), 0, 1);
+                // Game: steady bed with swells; voices: bursts of talk with gaps.
+                var level = i == 0
+                    ? 0.18 + 0.12 * Math.Sin(k / 900.0) + 0.05 * Math.Sin(k / 97.0)
+                    : (Math.Sin(k / (700.0 + i * 260)) + 0.35 * Math.Sin(k / 53.0) > 0.45 ? 0.55 : 0.01);
+                peaks[k] = (float)Math.Clamp(level * (0.6 + rng.NextDouble() * 0.5), 0, 1);
             }
             _lanes[i].View.Peaks = peaks;
         }

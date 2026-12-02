@@ -322,14 +322,7 @@
                     <Border x:Name="EditorBottom" DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="16,12" Margin="0,12,0,0">
                         <StackPanel>
                             <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Quick:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                               ToolTip="Select this much, ending at the playhead" />
-                                    <Button Content="30s" Tag="30" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 30 seconds before the playhead" />
-                                    <Button Content="1m" Tag="60" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the minute before the playhead" />
-                                    <Button Content="2m" Tag="120" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 2 minutes before the playhead" />
-                                    <Button Content="5m" Tag="300" Click="QuickRange_Click" ToolTip="Select the 5 minutes before the playhead" />
-                                </StackPanel>
+
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Button Margin="0,0,6,0" Click="SetIn_Click" ToolTip="Start the selection at the playhead (I)">
                                         <StackPanel Orientation="Horizontal">
@@ -362,6 +355,14 @@
                                             <TextBlock x:Name="EditorSaveText" Text="Save as clip" />
                                         </StackPanel>
                                     </Button>
+                                </StackPanel>
+                                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,20,0">
+                                    <TextBlock Text="Quick:" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               ToolTip="Select this much, ending at the playhead" />
+                                    <Button Content="30s" Tag="30" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 30 seconds before the playhead" />
+                                    <Button Content="1m" Tag="60" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the minute before the playhead" />
+                                    <Button Content="2m" Tag="120" Margin="0,0,4,0" Click="QuickRange_Click" ToolTip="Select the 2 minutes before the playhead" />
+                                    <Button Content="5m" Tag="300" Click="QuickRange_Click" ToolTip="Select the 5 minutes before the playhead" />
                                 </StackPanel>
                                 <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                 <TextBox x:Name="ClipNameBox" KeyDown="ClipNameBox_KeyDown" ToolTip="Optional. Used in the file name, e.g. traffic-stop" />
