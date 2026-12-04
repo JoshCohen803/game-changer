@@ -3,6 +3,11 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.8.1 (2026-12-04)
+
+**Fixed**
+- The Stream Deck plugin crashed as soon as it started, so every button showed an error and **Test alarm** did nothing. Download the new `GameChanger.streamDeckPlugin` and double-click it to replace the old one. It needs Stream Deck 7.1 or newer.
+
 ## 0.8.0 (2026-12-04)
 
 **New**
