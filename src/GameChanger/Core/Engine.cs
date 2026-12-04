@@ -16,6 +16,8 @@ public sealed class Engine : IAsyncDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private SessionRecorder? _session;
     private bool _sessionIsManual;
+    private GameConfig? _runningGame;
+    private ControlServer? _control;
     private GlobalHotkeys? _hotkeys;
     private CancellationTokenSource? _watchCts;
     private Task? _watchTask;
@@ -54,7 +56,7 @@ public sealed class Engine : IAsyncDisposable
         else if (!Config.Scenes.Any(s => s.Name == Config.ActiveScene)) Config.ActiveScene = Config.Scenes[0].Name;
     }
 
-    /// <summary>Starts hotkeys, the game watcher and the hourly retention job.</summary>
+    /// <summary>Starts hotkeys, the game watcher and the cleanup job (every 10 minutes).</summary>
     public void Start()
     {
         EnsureActiveScene();
@@ -65,7 +67,8 @@ public sealed class Engine : IAsyncDisposable
         StartHotkeys();
         StartWatcher();
         Retention.Run(Config);
-        _retentionTimer = new Timer(_ => Retention.Run(Config, ActiveFolder), null, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
+        _control = new ControlServer(this);
+        _retentionTimer = new Timer(_ => Retention.Run(Config, ActiveFolder), null, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
     }
 
     /// <summary>Saves new settings and applies them. A recording in progress keeps going; new video/audio settings apply to the next one.</summary>
@@ -92,13 +95,14 @@ public sealed class Engine : IAsyncDisposable
     {
         _watchCts = new CancellationTokenSource();
         var watcher = new GameWatcher(Config.Games, Config.GameExitGraceSeconds);
-        watcher.GameStarted += g => StartSessionAsync(g.Name, manual: false);
-        watcher.GameStopped += _ => StopSessionAsync(manualOnly: false);
+        watcher.GameStarted += g => { _runningGame = g; return StartSessionAsync(g.Name, manual: false); };
+        watcher.GameStopped += _ => { _runningGame = null; return StopSessionAsync(manualOnly: false); };
         _watchTask = Task.Run(() => watcher.RunAsync(_watchCts.Token));
     }
 
     private async Task StopWatcherAsync()
     {
+        _runningGame = null;
         if (_watchCts is null) return;
         _watchCts.Cancel();
         try { if (_watchTask != null) await _watchTask; } catch { /* cancelled */ }
@@ -114,7 +118,22 @@ public sealed class Engine : IAsyncDisposable
         await _gate.WaitAsync();
         try
         {
-            if (_session != null) return;
+            if (_session != null)
+            {
+                // A recording you started by hand belongs to the game once the game is running,
+                // so closing the game stops it.
+                if (!manual && _sessionIsManual)
+                {
+                    _sessionIsManual = false;
+                    Log.Info($"{name} is running: this recording will stop when it closes.");
+                }
+                return;
+            }
+            if (manual && _runningGame is { } game)
+            {
+                name = game.Name;
+                manual = false;
+            }
             if (FfmpegPath is null)
             {
                 Log.Error("Can't record: ffmpeg.exe not found.");
@@ -227,6 +246,7 @@ public sealed class Engine : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _retentionTimer?.Dispose();
+        _control?.Dispose();
         _hotkeys?.Dispose();
         await StopWatcherAsync();
         await StopSessionAsync(manualOnly: true);

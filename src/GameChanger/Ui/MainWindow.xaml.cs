@@ -200,6 +200,7 @@ public partial class MainWindow : Window
         AudioPage.Visibility = tag == "audio" ? Visibility.Visible : Visibility.Collapsed;
         HotkeysPage.Visibility = tag == "hotkeys" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPage.Visibility = tag == "settings" ? Visibility.Visible : Visibility.Collapsed;
+        if (tag == "settings") RefreshStorage();
         ActivityPage.Visibility = tag == "activity" ? Visibility.Visible : Visibility.Collapsed;
 
         UpdatePreviewRunning();
@@ -677,6 +678,7 @@ public partial class MainWindow : Window
         BitrateBox.Text = _draft.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture);
         RetentionBox.Text = _draft.RetentionDays.ToString(CultureInfo.InvariantCulture);
         GraceBox.Text = _draft.GameExitGraceSeconds.ToString(CultureInfo.InvariantCulture);
+        MinFreeBox.Text = _draft.MinFreeGb.ToString(CultureInfo.InvariantCulture);
         BeepBox.IsChecked = _draft.BeepOnClip;
         CheckUpdatesBox.IsChecked = _draft.Updates.CheckOnStartup;
         PrereleaseBox.IsChecked = _draft.Updates.IncludePrereleases;
@@ -692,7 +694,7 @@ public partial class MainWindow : Window
                 games = _games, tracks = _tracks, hotkeys = _hotkeys, scenes = _scenes,
                 folder = FolderBox.Text.Trim(), monitor = Math.Max(0, MonitorBox.SelectedIndex), fps = FpsBox.Text.Trim(),
                 encoder = EncoderBox.SelectedValue as string ?? "", bitrate = BitrateBox.Text.Trim(),
-                retention = RetentionBox.Text.Trim(), grace = GraceBox.Text.Trim(), beep = BeepBox.IsChecked == true,
+                retention = RetentionBox.Text.Trim(), grace = GraceBox.Text.Trim(), minfree = MinFreeBox.Text.Trim(), beep = BeepBox.IsChecked == true,
                 check = CheckUpdatesBox.IsChecked == true, pre = PrereleaseBox.IsChecked == true,
             }
             : new
@@ -703,7 +705,8 @@ public partial class MainWindow : Window
                 fps = _engine.Config.Video.Framerate.ToString(CultureInfo.InvariantCulture),
                 encoder = _engine.Config.Video.Encoder, bitrate = _engine.Config.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture),
                 retention = _engine.Config.RetentionDays.ToString(CultureInfo.InvariantCulture),
-                grace = _engine.Config.GameExitGraceSeconds.ToString(CultureInfo.InvariantCulture), beep = _engine.Config.BeepOnClip,
+                grace = _engine.Config.GameExitGraceSeconds.ToString(CultureInfo.InvariantCulture),
+                minfree = _engine.Config.MinFreeGb.ToString(CultureInfo.InvariantCulture), beep = _engine.Config.BeepOnClip,
                 check = _engine.Config.Updates.CheckOnStartup, pre = _engine.Config.Updates.IncludePrereleases,
             };
         return JsonSerializer.Serialize(data, AppConfig.JsonOptions);
@@ -723,6 +726,7 @@ public partial class MainWindow : Window
         if (!int.TryParse(BitrateBox.Text, out var kbps) || kbps is < 1000 or > 200000) { error = "Bitrate must be between 1000 and 200000 kbps."; return false; }
         if (!int.TryParse(RetentionBox.Text, out var days) || days < 0) { error = "Days must be 0 or more."; return false; }
         if (!int.TryParse(GraceBox.Text, out var grace) || grace < 0) { error = "Seconds must be 0 or more."; return false; }
+        if (!int.TryParse(MinFreeBox.Text, out var minFree) || minFree < 0) { error = "Free space must be 0 GB or more."; return false; }
         if (string.IsNullOrWhiteSpace(FolderBox.Text)) { error = "Choose a folder for recordings."; return false; }
         foreach (var h in _hotkeys)
         {
@@ -752,6 +756,7 @@ public partial class MainWindow : Window
         _draft.Video.BitrateKbps = kbps;
         _draft.RetentionDays = days;
         _draft.GameExitGraceSeconds = grace;
+        _draft.MinFreeGb = minFree;
         _draft.BeepOnClip = BeepBox.IsChecked == true;
         _draft.Updates.CheckOnStartup = CheckUpdatesBox.IsChecked == true;
         _draft.Updates.IncludePrereleases = PrereleaseBox.IsChecked == true;
@@ -937,6 +942,7 @@ public partial class MainWindow : Window
         LoadSampleScenes();
         LoadSampleEditor();
         LoadSampleLive();
+        LoadSampleStorage();
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]

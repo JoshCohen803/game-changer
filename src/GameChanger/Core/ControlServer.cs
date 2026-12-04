@@ -1,0 +1,116 @@
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using GameChanger.Util;
+
+namespace GameChanger.Core;
+
+/// <summary>
+/// Local control channel for the Stream Deck plugin and scripts: named pipe \\.\pipe\GameChanger.Control.
+/// Send one line, get one JSON line back. Commands:
+///   status | clip [seconds] | marker [label] | record start|stop|toggle | scene &lt;name&gt;|next
+/// </summary>
+public sealed class ControlServer : IDisposable
+{
+    public const string PipeName = "GameChanger.Control";
+    private readonly Engine _engine;
+    private readonly CancellationTokenSource _cts = new();
+
+    public ControlServer(Engine engine)
+    {
+        _engine = engine;
+        for (int i = 0; i < 2; i++) _ = Task.Run(() => ListenAsync(_cts.Token));
+    }
+
+    private async Task ListenAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 8,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync(ct);
+                using var reader = new StreamReader(pipe, new UTF8Encoding(false), leaveOpen: true);
+                var readTask = reader.ReadLineAsync(ct).AsTask();
+                if (await Task.WhenAny(readTask, Task.Delay(3000, ct)) != readTask) continue;
+                var line = await readTask;
+                var reply = await HandleAsync(line?.Trim() ?? "");
+                var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(reply) + "\n");
+                await pipe.WriteAsync(bytes, ct);
+                await pipe.FlushAsync(ct);
+                try { pipe.WaitForPipeDrain(); } catch { /* client gone */ }
+            }
+            catch (OperationCanceledException) { break; }
+            catch (Exception ex)
+            {
+                Log.Warn($"Control pipe: {ex.Message}");
+                try { await Task.Delay(1000, ct); } catch { break; }
+            }
+        }
+    }
+
+    private async Task<object> HandleAsync(string line)
+    {
+        var parts = line.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var cmd = parts.Length > 0 ? parts[0].ToLowerInvariant() : "status";
+        var arg = parts.Length > 1 ? parts[1] : "";
+        var config = _engine.Config;
+
+        switch (cmd)
+        {
+            case "status":
+                return Status();
+
+            case "clip":
+                if (!_engine.IsRecording) return Fail("Not recording");
+                int seconds = int.TryParse(arg, out var s) && s is >= 5 and <= 3600
+                    ? s
+                    : config.Hotkeys.FirstOrDefault(h => h.Action == "clip")?.Seconds ?? 30;
+                _engine.SaveClip(seconds, "streamdeck");
+                return Ok($"Clip {seconds}s");
+
+            case "marker":
+                if (!_engine.IsRecording) return Fail("Not recording");
+                _engine.AddMarker(string.IsNullOrWhiteSpace(arg) ? "marker" : arg);
+                return Ok("Marker");
+
+            case "record":
+                var want = arg.ToLowerInvariant() switch { "start" => true, "stop" => false, _ => !_engine.IsRecording };
+                if (want && !_engine.IsRecording) await _engine.StartManualAsync("Desktop");
+                else if (!want && _engine.IsRecording) await _engine.StopManualAsync();
+                return Status();
+
+            case "scene":
+                if (config.Scenes.Count == 0) return Fail("No scenes");
+                string target = arg;
+                if (arg.Equals("next", StringComparison.OrdinalIgnoreCase) || arg.Length == 0)
+                {
+                    int i = config.Scenes.FindIndex(x => x.Name == config.ActiveScene);
+                    target = config.Scenes[(i + 1) % config.Scenes.Count].Name;
+                }
+                if (!config.Scenes.Any(x => x.Name.Equals(target, StringComparison.OrdinalIgnoreCase))) return Fail($"No scene \"{target}\"");
+                _engine.SwitchScene(target);
+                return Status();
+
+            default:
+                return Fail($"Unknown command \"{cmd}\"");
+        }
+    }
+
+    private object Status() => new
+    {
+        ok = true,
+        recording = _engine.IsRecording,
+        name = _engine.RecordingName,
+        seconds = (int)_engine.RecordingTime.TotalSeconds,
+        scene = _engine.ActiveScene,
+        scenes = _engine.Config.Scenes.Select(x => x.Name).ToArray(),
+        clips = _engine.Config.Hotkeys.Where(h => h.Action == "clip").Select(h => h.Seconds).Distinct().ToArray(),
+    };
+
+    private static object Ok(string message) => new { ok = true, message };
+    private static object Fail(string error) => new { ok = false, error };
+
+    public void Dispose() => _cts.Cancel();
+}

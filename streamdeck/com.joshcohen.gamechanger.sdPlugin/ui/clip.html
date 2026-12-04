@@ -1,0 +1,16 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="pi.css"></head>
+<body>
+  <div class="row"><label>Length</label><div class="field"><input type="number" data-setting="seconds" min="5" max="3600" placeholder="Default"> sec</div></div>
+  <div class="hint" id="hint">Leave empty to use your first clip hotkey's length.</div>
+  <div class="box">Saves the last part of the recording as a clip in GameChanger, like your clip hotkey. GameChanger must be running and recording.</div>
+<script src="pi.js"></script>
+<script>
+  window.onPluginMessage = (p) => {
+    const lens = (p.clips || []).map((s) => (s >= 60 && s % 60 === 0 ? s / 60 + " min" : s + "s"));
+    document.getElementById("hint").innerHTML = p.offline
+      ? '<span class="warn">GameChanger isn\'t running.</span> Leave empty to use your first clip hotkey\'s length.'
+      : "Leave empty to use your first clip hotkey's length" + (lens.length ? ` (${lens[0]}). Your hotkeys: ${lens.join(", ")}.` : ".");
+  };
+</script>
+</body></html>

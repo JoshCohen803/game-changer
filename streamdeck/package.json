@@ -1,0 +1,17 @@
+{
+  "name": "gamechanger-streamdeck",
+  "version": "0.8.0",
+  "description": "Stream Deck plugin for GameChanger: pit timer and recording controls",
+  "scripts": {
+    "build": "esbuild src/plugin.js --bundle --platform=node --format=cjs --target=node20 --outfile=com.joshcohen.gamechanger.sdPlugin/bin/plugin.js --external:bufferutil --external:utf-8-validate",
+    "pack": "npm run build && streamdeck validate com.joshcohen.gamechanger.sdPlugin && streamdeck pack com.joshcohen.gamechanger.sdPlugin -o dist -f"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.7"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.6",
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

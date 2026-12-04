@@ -2,7 +2,7 @@
 
 A Windows game recorder in the style of Medal. It records your whole game session to disk while the game runs, saves clips from a hotkey or Stream Deck, gives each audio source (game, Discord, mic) its own track, and updates itself from GitHub Releases.
 
-**Status (v0.7):** recording, clipping, an editor with a timeline, a tray icon and window, and scenes with HTML/image overlays added on export. The editor and Google Drive upload come in later phases.
+**Status (v0.8):** recording, clipping, an editor with a timeline, a tray icon and window, and scenes with HTML/image overlays added on export. Google Drive upload comes in a later phase.
 
 ## What it does
 
@@ -16,6 +16,8 @@ A Windows game recorder in the style of Medal. It records your whole game sessio
 - Scenes of HTML pages and images: drag/resize on a live preview (pop-out too), switch with hotkeys while playing
 - Export with overlays: HTML pages are rendered with their clock replayed at the recording's real time (body-cam timers stay accurate)
 - Live page and mini mode: live preview of what's recording, audio meters per source, quick record/clip/marker/scene controls; mini mode stays on top and snaps to screen edges
+- Storage overview in Settings, and automatic cleanup of the oldest sessions when the drive gets low
+- Stream Deck plugin (`GameChanger.streamDeckPlugin` on each release): pit timer with a Wave Link soundboard alarm, Save Clip, Marker, Record / Stop, Scene
 - Tray icon with Record now / Save clip, and a "clip saved" notification
 - Window with Clips, Sessions, Games & apps, Audio, Hotkeys and Settings tabs
 - Deletes session footage after N days (clips are kept; mark a session Keep to protect it)

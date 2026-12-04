@@ -18,6 +18,13 @@ Every release must include, in the same push:
 The workflow fails the release if 2 or 3 is missing. Use semver; a version with a dash (`0.2.0-beta1`)
 becomes a pre-release. Pushes that don't change the version only build (artifact on the Actions run).
 
+## Stream Deck plugin
+
+`streamdeck/` (Node, `@elgato/streamdeck`, bundled with esbuild). It talks to the app over the named pipe
+`\\.\pipe\GameChanger.Control` (`Core/ControlServer.cs`: `status`, `clip [s]`, `marker [label]`, `record start|stop|toggle`,
+`scene <name>|next`). CI sets the manifest version from `<Version>`, runs `npm run pack` (validates too) and attaches
+`GameChanger.streamDeckPlugin` to the release. npm works in the sandbox, so `cd streamdeck && npm ci && npm run pack` here too.
+
 ## Bundled FFmpeg
 
 The release zip ships `tools\ffmpeg.exe`. The workflow downloads a pinned Gyan essentials build

@@ -1,0 +1,4 @@
+node_modules/
+dist/
+com.joshcohen.gamechanger.sdPlugin/bin/
+com.joshcohen.gamechanger.sdPlugin/logs/

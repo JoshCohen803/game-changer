@@ -1,0 +1,12 @@
+2026-12-04T05:13:23.194Z ERROR Process encountered uncaught exception 
+Error: Failed to read manifest.json as the file does not exist.
+    at Lazy.<anonymous> (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:23595:11)
+    at get value (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:4702:39)
+    at getManifest (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:23620:19)
+    at Lazy.<anonymous> (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:24613:32)
+    at get value (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:4702:39)
+    at ActionService.registerAction (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:24793:19)
+    at Object.<anonymous> (/home/claude/game-changer/streamdeck/com.joshcohen.gamechanger.sdPlugin/bin/plugin.js:25417:22)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+    at Module.load (node:internal/modules/cjs/loader:1505:32)

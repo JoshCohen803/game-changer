@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="pi.css"></head>
+<body>
+  <div class="row"><label>Scene</label><div class="field"><select id="scene" data-setting="scene"><option value="">Next scene (cycle)</option></select></div></div>
+  <div class="hint" id="hint">Loading scenes from GameChanger...</div>
+  <div class="box">Switches GameChanger's overlay scene. The key lights up while its scene is active.</div>
+<script src="pi.js"></script>
+<script>
+  const sel = document.getElementById("scene");
+  function addOption(name) {
+    if ([...sel.options].some((o) => o.value === name)) return;
+    const o = document.createElement("option"); o.value = o.textContent = name; sel.appendChild(o);
+  }
+  window.onSettings = (s) => { if (s.scene) { addOption(s.scene); sel.value = s.scene; } };
+  window.onPluginMessage = (p) => {
+    (p.scenes || []).forEach(addOption);
+    if (settings.scene) sel.value = settings.scene;
+    document.getElementById("hint").innerHTML = p.offline
+      ? '<span class="warn">GameChanger isn\'t running, so the scene list can\'t load.</span>'
+      : `${(p.scenes || []).length} scene(s) in GameChanger.`;
+  };
+</script>
+</body></html>

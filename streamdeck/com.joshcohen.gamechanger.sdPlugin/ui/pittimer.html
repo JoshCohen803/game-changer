@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="pi.css"></head>
+<body>
+  <div class="row"><label>Time</label><div class="field"><input type="text" data-setting="duration" placeholder="5:00" value="5:00"></div></div>
+  <div class="hint">Minutes:seconds, like 5:00 or 1:30. Hours work too: 1:00:00.</div>
+  <div class="row"><label>Label</label><div class="field"><input type="text" data-setting="label" placeholder="PIT" value="PIT" maxlength="10"></div></div>
+
+  <h4>Alarm</h4>
+  <div class="row"><label>Shortcut</label><div class="field"><input type="text" class="capture" id="shortcut" data-setting="shortcut" value="Ctrl+Alt+Shift+F12" readonly></div></div>
+  <div class="hint">Click the box, then press the keys. Use the same shortcut on your sound in Wave Link.</div>
+  <div class="row"><label>Play it</label><div class="field"><input type="number" data-setting="beeps" min="1" max="10" value="3" style="width:64px"> times,&nbsp;every <input type="number" data-setting="gap" min="0.2" max="10" step="0.1" value="1" style="width:64px"> sec</div></div>
+  <div class="row"><label></label><div class="field"><label><input type="checkbox" data-setting="overtime" checked>Count up after time is up</label></div></div>
+  <div class="row"><label></label><div class="field"><button onclick="sendToPlugin({cmd:'test'})">Test alarm</button><button onclick="sendIn3()" id="later">Send in 3 s</button></div></div>
+
+  <div class="box">
+    <b>Press</b> to start, pause and resume. <b>Hold</b> to reset. Press again after the alarm to reset.<br><br>
+    <b>Wave Link setup:</b> on your soundboard sound (e.g. "loud censor beep"), set the keyboard shortcut to the one above,
+    and turn on <b>Use shortcuts in the background</b> in Wave Link's settings. Can't type the shortcut into Wave Link?
+    Click its shortcut box, then <b>Send in 3 s</b> here and switch to Wave Link.
+  </div>
+<script src="pi.js"></script>
+<script>
+  const box = document.getElementById("shortcut");
+  const names = { Control: "Ctrl", Alt: "Alt", Shift: "Shift", Meta: "Win" };
+  box.addEventListener("click", () => { box.classList.add("listening"); box.value = "Press keys..."; });
+  box.addEventListener("blur", () => { if (box.classList.contains("listening")) { box.classList.remove("listening"); box.value = settings.shortcut || "Ctrl+Alt+Shift+F12"; } });
+  box.addEventListener("keydown", (e) => {
+    if (!box.classList.contains("listening")) return;
+    e.preventDefault();
+    if (names[e.key]) return; // wait for the main key
+    let key = e.code.startsWith("Key") ? e.code.slice(3) : e.code.startsWith("Digit") ? e.code.slice(5)
+      : e.code.startsWith("Numpad") ? "Num" + e.code.slice(6).replace("Multiply", "*").replace("Add", "+").replace("Subtract", "-").replace("Decimal", ".").replace("Divide", "/")
+      : e.code;
+    key = ({ Escape: "Esc", PageUp: "PageUp", PageDown: "PageDown" })[key] || key;
+    const combo = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win", key].filter(Boolean).join("+");
+    box.value = combo;
+    box.classList.remove("listening");
+    save();
+  });
+  function sendIn3() {
+    const b = document.getElementById("later");
+    sendToPlugin({ cmd: "testDelay" });
+    let n = 3; b.textContent = "Sending in 3..."; b.disabled = true;
+    const t = setInterval(() => { n--; if (n > 0) b.textContent = `Sending in ${n}...`; else { clearInterval(t); b.textContent = "Send in 3 s"; b.disabled = false; } }, 1000);
+  }
+</script>
+</body></html>

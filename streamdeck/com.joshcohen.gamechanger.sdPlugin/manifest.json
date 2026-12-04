@@ -1,0 +1,119 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.joshcohen.gamechanger",
+  "Name": "GameChanger",
+  "Version": "0.8.0.0",
+  "Author": "Josh Cohen",
+  "Description": "Pit timer with a Wave Link soundboard alarm, plus GameChanger recording controls: clip, marker, record and scenes.",
+  "URL": "https://github.com/JoshCohen803/game-changer",
+  "Category": "GameChanger",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20",
+    "Debug": "disabled"
+  },
+  "Actions": [
+    {
+      "UUID": "com.joshcohen.gamechanger.pittimer",
+      "Name": "Pit Timer",
+      "Tooltip": "Press to start or pause. Hold to reset. Plays your alarm shortcut when time is up.",
+      "Icon": "imgs/timer-icon",
+      "PropertyInspectorPath": "ui/pittimer.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/timer-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "com.joshcohen.gamechanger.clip",
+      "Name": "Save Clip",
+      "Tooltip": "Saves the last few minutes in GameChanger",
+      "Icon": "imgs/clip-icon",
+      "PropertyInspectorPath": "ui/clip.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/clip-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "com.joshcohen.gamechanger.marker",
+      "Name": "Add Marker",
+      "Tooltip": "Marks this moment on the GameChanger timeline",
+      "Icon": "imgs/marker-icon",
+      "PropertyInspectorPath": "ui/marker.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/marker-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "com.joshcohen.gamechanger.record",
+      "Name": "Record / Stop",
+      "Tooltip": "Starts or stops a GameChanger recording and shows the time",
+      "Icon": "imgs/record-icon",
+      "PropertyInspectorPath": "ui/record.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/record-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    },
+    {
+      "UUID": "com.joshcohen.gamechanger.scene",
+      "Name": "Scene",
+      "Tooltip": "Switches GameChanger's overlay scene",
+      "Icon": "imgs/scene-icon",
+      "PropertyInspectorPath": "ui/scene.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/scene-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,8 @@ public sealed class AppConfig
     public List<HotkeyConfig> Hotkeys { get; set; } = new();
     /// <summary>Session footage older than this is deleted (clips are kept). 0 = never.</summary>
     public int RetentionDays { get; set; } = 7;
+    /// <summary>When the recordings drive has less than this free, the oldest full sessions are deleted (0 = off).</summary>
+    public int MinFreeGb { get; set; } = 20;
     public bool BeepOnClip { get; set; } = true;
     /// <summary>How long the game must be gone before the session stops.</summary>
     public int GameExitGraceSeconds { get; set; } = 5;
