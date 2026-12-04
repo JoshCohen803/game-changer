@@ -1,0 +1,5 @@
+HTML capture 1280x720, corner pixel BGRA = 0,0,0,0 (alpha 0 = transparent)
+Export took 3.2s -> 2026-01-01_12-00-00_Test_6s_overlay.mp4 (2908 KB)
+Duration: 00:00:06.00, start: 0.000000, bitrate: 3971 kb/s
+Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], 3891 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 48000 Hz, mono, fltp, 69 kb/s (default)
