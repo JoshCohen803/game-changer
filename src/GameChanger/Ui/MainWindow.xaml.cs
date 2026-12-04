@@ -957,6 +957,14 @@ public partial class MainWindow : Window
         var root = (FrameworkElement)Content;
         var background = TryFindResource("SolidBackgroundFillColorBaseBrush") as Brush ?? new SolidColorBrush(Color.FromRgb(0x20, 0x20, 0x20));
 
+        // Let the window finish sizing before the first capture.
+        Nav.SelectedItem = Nav.Items[^1];
+        for (int i = 0; i < 3; i++)
+        {
+            root.UpdateLayout();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+        }
+
         foreach (ListBoxItem item in Nav.Items)
         {
             Nav.SelectedItem = item;

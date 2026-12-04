@@ -251,7 +251,7 @@ internal static class GuiHost
                 mini.Show();
                 mini.LoadSample();
                 mini.UpdateLayout();
-                RenderElement((FrameworkElement)mini.Content, Path.Combine(folder, "10-mini.png"),
+                RenderElement((FrameworkElement)mini.Content, Path.Combine(folder, "mini.png"),
                     mini.TryFindResource("SolidBackgroundFillColorBaseBrush") as System.Windows.Media.Brush);
                 mini.CloseForReal();
             }
