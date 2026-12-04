@@ -519,7 +519,12 @@ internal static class GuiHost
         using (var dc = visual.RenderOpen())
         {
             dc.DrawRectangle(background ?? System.Windows.Media.Brushes.Black, null, new Rect(0, 0, w, h));
-            dc.DrawRectangle(new System.Windows.Media.VisualBrush(element), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(element)
+            {
+                Viewbox = new Rect(0, 0, w, h), ViewboxUnits = System.Windows.Media.BrushMappingMode.Absolute,
+                Stretch = System.Windows.Media.Stretch.None,
+                AlignmentX = System.Windows.Media.AlignmentX.Left, AlignmentY = System.Windows.Media.AlignmentY.Top,
+            }, null, new Rect(0, 0, w, h));
         }
         var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
         bmp.Render(visual);

@@ -977,7 +977,12 @@ public partial class MainWindow : Window
             using (var dc = visual.RenderOpen())
             {
                 dc.DrawRectangle(background, null, new Rect(0, 0, w, h));
-                dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+                dc.DrawRectangle(new VisualBrush(root)
+                {
+                    // Map the window's own bounds 1:1, not the bounds of everything drawn (which can overflow and shrink the shot).
+                    Viewbox = new Rect(0, 0, w, h), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.None,
+                    AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top,
+                }, null, new Rect(0, 0, w, h));
             }
             var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(visual);
