@@ -22,6 +22,8 @@ public sealed class AppConfig
     public List<SceneConfig> Scenes { get; set; } = new();
     /// <summary>The scene in use now; switching (hotkey, Stream Deck, button) is logged on the session timeline.</summary>
     public string ActiveScene { get; set; } = "";
+    /// <summary>Window and preview preferences (saved as you use the app, not with the Save button).</summary>
+    public UiConfig Ui { get; set; } = new();
 
     public string ResolvedRecordingsFolder => Environment.ExpandEnvironmentVariables(RecordingsFolder);
     public string SessionsFolder => Path.Combine(ResolvedRecordingsFolder, "sessions");
@@ -153,4 +155,17 @@ public sealed class SourceConfig
     public int Fps { get; set; } = 5;
 
     public bool IsHtml => Type.Equals("html", StringComparison.OrdinalIgnoreCase);
+}
+
+public sealed class UiConfig
+{
+    /// <summary>Show the live preview while recording.</summary>
+    public bool ShowPreview { get; set; } = true;
+    /// <summary>Also show it when not recording.</summary>
+    public bool PreviewWhenIdle { get; set; }
+    /// <summary>Open in mini mode.</summary>
+    public bool MiniMode { get; set; }
+    public bool MiniOnTop { get; set; } = true;
+    public double? MiniLeft { get; set; }
+    public double? MiniTop { get; set; }
 }

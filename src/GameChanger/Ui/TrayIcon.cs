@@ -19,6 +19,7 @@ internal sealed class TrayIcon : IDisposable
     private string? _lastClipPath;
 
     public event Action? OpenRequested;
+    public event Action? MiniRequested;
     public event Action? ExitRequested;
 
     public TrayIcon(Engine engine, Dispatcher dispatcher)
@@ -39,6 +40,7 @@ internal sealed class TrayIcon : IDisposable
             else await _engine.StartManualAsync("Desktop");
         });
         _clipItem = new Forms.ToolStripMenuItem("Save clip", null, (_, _) => _engine.SaveClip(FirstClipSeconds()));
+        var mini = new Forms.ToolStripMenuItem("Mini mode", null, (_, _) => MiniRequested?.Invoke());
         var clipsFolder = new Forms.ToolStripMenuItem("Open clips folder", null, (_, _) =>
         {
             Directory.CreateDirectory(_engine.Config.ClipsFolder);
@@ -48,7 +50,7 @@ internal sealed class TrayIcon : IDisposable
 
         menu.Items.AddRange(new Forms.ToolStripItem[]
         {
-            open, new Forms.ToolStripSeparator(), _recordItem, _clipItem, clipsFolder, new Forms.ToolStripSeparator(), exit,
+            open, mini, new Forms.ToolStripSeparator(), _recordItem, _clipItem, clipsFolder, new Forms.ToolStripSeparator(), exit,
         });
         menu.Opening += (_, _) => RefreshMenu();
 

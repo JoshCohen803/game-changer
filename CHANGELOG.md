@@ -3,6 +3,22 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.7.0 (2026-12-03)
+
+**New**
+- **Live page:** a live preview of what's being recorded (video only, like OBS's preview), with a REC timer, how big the session is so far, and quick controls: Record/Stop, Clip buttons for each of your clip lengths, Marker, and the scene.
+- **Audio meters** for every source being recorded (Game, Discord, Mic, ...), on the Live page and in mini mode. Green, yellow from -12 dB, red from -3 dB, with a peak marker.
+- **Preview in the sidebar** while recording, on every page. Click it to open the Live page.
+- **Mini mode:** a compact window with the preview, meters, Record/Stop, Clip, Marker and scene. Open it with **Mini mode** at the bottom of the sidebar or from the tray menu.
+  - It stays on top of other windows; use the pin button to turn that off.
+  - Drag it near a screen edge or corner and it snaps there.
+  - It remembers where you put it, and GameChanger reopens in mini mode if that's how you left it.
+  - The expand button goes back to the full app.
+
+**Changed**
+- The app now opens on the Live page.
+- The preview runs as its own small capture (15 fps), so it can't slow down or interrupt the recording. Untick **Preview** on the Live page to turn it off, or tick **Also when not recording** to keep it on all the time.
+
 ## 0.6.0 (2026-12-01)
 
 **New**

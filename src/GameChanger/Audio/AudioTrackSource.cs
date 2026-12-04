@@ -29,7 +29,12 @@ public sealed class AudioTrackSource : IDisposable
     private readonly string _pipeName;
     private Task? _pump;
 
+    private float _level;
+
     public string Name { get; }
+
+    /// <summary>Current loudness (0..1, peak with a short release) of what's being recorded, for meters.</summary>
+    public float Level => Volatile.Read(ref _level);
     public string DeviceName { get; }
     public string PipePath => $@"\\.\pipe\{_pipeName}";
 
@@ -93,6 +98,16 @@ public sealed class AudioTrackSource : IDisposable
                     int samples = frames * Channels;
                     int read = _chain.Read(floats, 0, samples);
                     if (read < samples) Array.Clear(floats, read, samples - read);
+
+                    float peak = 0;
+                    for (int k = 0; k < samples; k++)
+                    {
+                        var v = Math.Abs(floats[k]);
+                        if (v > peak) peak = v;
+                    }
+                    // Meter ballistics: jump up instantly, fall back over about a quarter second.
+                    var decay = (float)Math.Pow(0.5, frames / (SampleRate * 0.08));
+                    Volatile.Write(ref _level, Math.Max(peak, Volatile.Read(ref _level) * decay));
 
                     Buffer.BlockCopy(floats, 0, bytes, 0, samples * sizeof(float));
                     await _pipe.WriteAsync(bytes.AsMemory(0, samples * sizeof(float)), ct);

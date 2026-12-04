@@ -30,6 +30,10 @@ public sealed class Engine : IAsyncDisposable
     public TimeSpan RecordingTime => TimeSpan.FromSeconds(_session?.CurrentTimeSeconds ?? 0);
     public string? ActiveFolder => _session?.Folder;
 
+    /// <summary>Live loudness of each source being recorded (empty when not recording).</summary>
+    public IReadOnlyList<(string Name, float Level)> AudioLevels =>
+        _session is { HasExited: false } s ? s.Levels : Array.Empty<(string, float)>();
+
     /// <summary>Recording started or stopped.</summary>
     public event Action? StateChanged;
     public event Action<string>? ClipSaved;
@@ -69,6 +73,7 @@ public sealed class Engine : IAsyncDisposable
     {
         // The active scene is switched live (hotkeys, buttons), so keep the current one unless it was removed.
         config.ActiveScene = Config.ActiveScene;
+        config.Ui = Config.Ui; // window preferences are saved as they change
         Config = config;
         EnsureActiveScene();
         ConfigStore.Save(config, ConfigPath);
@@ -172,6 +177,13 @@ public sealed class Engine : IAsyncDisposable
         session.AddMarker(label);
         Log.Ok($"Marker added at {TimeSpan.FromSeconds(session.CurrentTimeSeconds):hh\\:mm\\:ss}");
         Beep();
+    }
+
+    /// <summary>Saves window/preview preferences right away.</summary>
+    public void SaveUiSettings()
+    {
+        try { ConfigStore.Save(Config, ConfigPath); }
+        catch (Exception ex) { Log.Warn($"Couldn't save window settings: {ex.Message}"); }
     }
 
     /// <summary>Makes a scene active, logs it on the running session's timeline, and remembers it.</summary>

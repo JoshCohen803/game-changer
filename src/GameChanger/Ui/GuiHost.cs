@@ -48,15 +48,58 @@ internal static class GuiHost
         var engine = new Engine(config, configPath);
         var window = new MainWindow(engine);
         var tray = new TrayIcon(engine, app.Dispatcher);
+        var mini = new MiniWindow(engine, window.Preview);
         var restart = false;
 
         void Exit()
         {
+            mini.CloseForReal();
             window.CloseForReal();
             app.Shutdown();
         }
 
-        tray.OpenRequested += () => window.ShowAndActivate();
+        void EnterMini()
+        {
+            window.Hide();
+            window.MiniOpen = true;
+            mini.Show();
+            mini.Activate();
+            engine.Config.Ui.MiniMode = true;
+            engine.SaveUiSettings();
+            window.UpdatePreviewState();
+        }
+
+        void ExitMini()
+        {
+            mini.Hide();
+            window.MiniOpen = false;
+            engine.Config.Ui.MiniMode = false;
+            engine.SaveUiSettings();
+            window.ShowAndActivate();
+        }
+
+        // Opening from the tray (or a second launch) brings back whichever mode you were using.
+        void Open()
+        {
+            if (engine.Config.Ui.MiniMode)
+            {
+                window.MiniOpen = true;
+                mini.Show();
+                mini.Activate();
+                window.UpdatePreviewState();
+            }
+            else window.ShowAndActivate();
+        }
+
+        window.MiniModeRequested += EnterMini;
+        mini.ExpandRequested += ExitMini;
+        mini.Hidden += () =>
+        {
+            window.MiniOpen = false;
+            window.UpdatePreviewState();
+        };
+        tray.MiniRequested += EnterMini;
+        tray.OpenRequested += Open;
         tray.ExitRequested += Exit;
         var toldAboutTray = false;
         window.HiddenToTray += () =>
@@ -80,15 +123,19 @@ internal static class GuiHost
 
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         var showWait = ThreadPool.RegisterWaitForSingleObject(showEvent,
-            (_, _) => app.Dispatcher.BeginInvoke(window.ShowAndActivate), null, Timeout.Infinite, executeOnlyOnce: false);
+            (_, _) => app.Dispatcher.BeginInvoke(Open), null, Timeout.Infinite, executeOnlyOnce: false);
 
         engine.Start();
 
         var noGames = !config.Games.Any(g => g.Enabled);
-        if (!startInTray || created || noGames)
+        if (created || noGames)
         {
             window.Show();
             if (noGames) window.ShowTab("games");
+        }
+        else if (!startInTray)
+        {
+            Open();
         }
 
         if (config.Updates.CheckOnStartup)
@@ -199,6 +246,14 @@ internal static class GuiHost
             {
                 window.LoadSampleData();
                 window.RenderPages(folder);
+
+                var mini = new MiniWindow(engine, window.Preview) { Left = -4000, Top = 0, ShowActivated = false };
+                mini.Show();
+                mini.LoadSample();
+                mini.UpdateLayout();
+                RenderElement((FrameworkElement)mini.Content, Path.Combine(folder, "10-mini.png"),
+                    mini.TryFindResource("SolidBackgroundFillColorBaseBrush") as System.Windows.Media.Brush);
+                mini.CloseForReal();
             }
             catch (Exception ex)
             {
@@ -450,6 +505,24 @@ internal static class GuiHost
     private static void SaveBgra(string path, byte[] bgra, int w, int h)
     {
         var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, bgra, w * 4);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
+
+    private static void RenderElement(FrameworkElement element, string path, System.Windows.Media.Brush? background)
+    {
+        element.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        int w = (int)Math.Ceiling(element.ActualWidth), h = (int)Math.Ceiling(element.ActualHeight);
+        var visual = new System.Windows.Media.DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(background ?? System.Windows.Media.Brushes.Black, null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(element), null, new Rect(0, 0, w, h));
+        }
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(visual);
         var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using var fs = File.Create(path);

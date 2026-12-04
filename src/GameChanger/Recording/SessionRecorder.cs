@@ -28,6 +28,9 @@ public sealed class SessionRecorder : IAsyncDisposable
     public DateTime StartedAtUtc { get; private set; }
     public IReadOnlyList<string> TrackNames { get; }
 
+    /// <summary>Live loudness of each recorded track (name, 0..1), for meters.</summary>
+    public IReadOnlyList<(string Name, float Level)> Levels => _tracks.Select(t => (t.Name, t.Level)).ToList();
+
     /// <summary>How far into the session FFmpeg has written, in seconds.</summary>
     public double CurrentTimeSeconds => Interlocked.Read(ref _outTimeMicros) / 1_000_000.0;
 

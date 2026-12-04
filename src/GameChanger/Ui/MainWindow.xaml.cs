@@ -101,6 +101,7 @@ public partial class MainWindow : Window
         _draft = ConfigStore.Clone(engine.Config);
         InitScenes();
         InitEditor();
+        InitLive();
         LoadDraftIntoUi();
         LoadDevices();
         VersionLabel.Text = $"v{Updater.CurrentVersion}";
@@ -169,6 +170,7 @@ public partial class MainWindow : Window
         Log.Written -= OnLogWritten;
         _timer.Stop();
         CloseEditorMedia();
+        _live.Dispose();
         base.OnClosing(e);
     }
 
@@ -184,6 +186,7 @@ public partial class MainWindow : Window
     {
         if (Nav.SelectedItem is not ListBoxItem item || ClipsPage is null) return;
         var tag = (string)item.Tag;
+        LivePage.Visibility = tag == "live" ? Visibility.Visible : Visibility.Collapsed;
         ClipsPage.Visibility = tag == "clips" ? Visibility.Visible : Visibility.Collapsed;
         SessionsPage.Visibility = tag == "sessions" ? Visibility.Visible : Visibility.Collapsed;
         ScenesPage.Visibility = tag == "scenes" ? Visibility.Visible : Visibility.Collapsed;
@@ -933,6 +936,7 @@ public partial class MainWindow : Window
 
         LoadSampleScenes();
         LoadSampleEditor();
+        LoadSampleLive();
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]
