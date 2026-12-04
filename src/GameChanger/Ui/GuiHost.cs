@@ -46,6 +46,27 @@ internal static class GuiHost
         StartupRegistration.RefreshPathIfEnabled();
 
         var engine = new Engine(config, configPath);
+        engine.PickFile = title => app.Dispatcher.Invoke(() =>
+        {
+            // An invisible topmost owner so the dialog opens in front of Stream Deck.
+            var owner = new Window
+            {
+                Width = 0, Height = 0, WindowStyle = WindowStyle.None, ShowInTaskbar = false, Topmost = true,
+                ShowActivated = true, Left = -10000, Top = -10000,
+            };
+            owner.Show();
+            owner.Activate();
+            try
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = title,
+                    Filter = "Sounds (*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma)|*.wav;*.mp3;*.ogg;*.flac;*.m4a;*.aac;*.wma|All files (*.*)|*.*",
+                };
+                return dlg.ShowDialog(owner) == true ? dlg.FileName : null;
+            }
+            finally { owner.Close(); }
+        });
         var window = new MainWindow(engine);
         var tray = new TrayIcon(engine, app.Dispatcher);
         var mini = new MiniWindow(engine, window.Preview);

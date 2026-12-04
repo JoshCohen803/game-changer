@@ -37,6 +37,9 @@ public sealed class Engine : IAsyncDisposable
         _session is { HasExited: false } s ? s.Levels : Array.Empty<(string, float)>();
 
     /// <summary>Recording started or stopped.</summary>
+    /// <summary>Shows a file picker (set by the window app). Returns the chosen path, or null.</summary>
+    public Func<string, string?>? PickFile { get; set; }
+
     public event Action? StateChanged;
     public event Action<string>? ClipSaved;
     /// <summary>The active scene changed.</summary>

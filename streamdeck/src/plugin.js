@@ -25,7 +25,11 @@ function fmt(ms, round = Math.ceil) {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-const timerDefaults = { duration: "5:00", label: "PIT", shortcut: "Ctrl+Alt+Shift+F12", beeps: 3, gap: 1.0, overtime: true };
+const timerDefaults = {
+  duration: "5:00", label: "PIT", beeps: 3, gap: 1.0, overtime: true,
+  alarm: "sound", file: "", device: "", volume: 80, start: 0, end: 0, // play a sound through GameChanger
+  shortcut: "Ctrl+Alt+Shift+F12", // or press a keyboard shortcut
+};
 
 class PitTimer extends SingletonAction {
   manifestId = `${UUID}.pittimer`;
@@ -102,15 +106,43 @@ class PitTimer extends SingletonAction {
       this.reset(t);
       return;
     }
-    keys.warmUp(log);
+    if (t.settings.alarm === "shortcut") keys.warmUp(log);
     this.draw(t);
   }
 
-  onSendToPlugin(ev) {
+  async onSendToPlugin(ev) {
     const t = this.get(ev);
     const cmd = ev.payload?.cmd;
     if (cmd === "test") this.alarm(t, 1);
     if (cmd === "testDelay") setTimeout(() => this.alarm(t, 1), 3000);
+    if (cmd === "browse") {
+      const reply = await gc.send("browse Choose the alarm sound", 180_000);
+      if (reply.ok && reply.file) {
+        t.settings = { ...t.settings, file: reply.file };
+        await ev.action.setSettings(t.settings);
+        streamDeck.ui.sendToPropertyInspector({ file: reply.file }).catch(() => {});
+      } else if (!reply.ok) {
+        streamDeck.ui.sendToPropertyInspector({ error: reply.error }).catch(() => {});
+      }
+    }
+  }
+
+  async onPropertyInspectorDidAppear() {
+    const reply = await gc.send("devices");
+    streamDeck.ui
+      .sendToPropertyInspector({ devices: reply.ok ? reply.devices : [], offline: !reply.ok })
+      .catch(() => {});
+  }
+
+  /** Plays the alarm once; false if it couldn't. */
+  async ring(t) {
+    const s = t.settings;
+    if (s.alarm === "shortcut") return keys.sendShortcut(s.shortcut, log);
+    const reply = await gc.send(
+      "play " + JSON.stringify({ file: s.file, device: s.device, volume: (Number(s.volume) || 0) / 100, start: Number(s.start) || 0, end: Number(s.end) || 0 }),
+    );
+    if (!reply.ok) log.warn(`Alarm sound: ${reply.error}`);
+    return reply.ok;
   }
 
   reset(t) {
@@ -122,12 +154,12 @@ class PitTimer extends SingletonAction {
   }
 
   alarm(t, count) {
-    keys.warmUp(log);
+    if (t.settings.alarm === "shortcut") keys.warmUp(log);
     const gap = Math.max(0.2, Number(t.settings.gap) || 1) * 1000;
     for (let i = 0; i < count; i++) {
       t.alarms.push(
         setTimeout(() => {
-          if (!keys.sendShortcut(t.settings.shortcut, log)) t.action?.showAlert().catch(() => {});
+          this.ring(t).then((ok) => ok || t.action?.showAlert().catch(() => {}));
         }, i * gap),
       );
     }
@@ -318,4 +350,3 @@ setInterval(async () => {
 streamDeck.actions.registerAction(new PitTimer());
 for (const a of gcActions) streamDeck.actions.registerAction(a);
 streamDeck.connect();
-keys.warmUp(log);

@@ -22,7 +22,7 @@ becomes a pre-release. Pushes that don't change the version only build (artifact
 
 `streamdeck/` (Node, `@elgato/streamdeck`, bundled with esbuild). It talks to the app over the named pipe
 `\\.\pipe\GameChanger.Control` (`Core/ControlServer.cs`: `status`, `clip [s]`, `marker [label]`, `record start|stop|toggle`,
-`scene <name>|next`). CI sets the manifest version from `<Version>`, runs `npm run pack` (validates too) and attaches
+`scene <name>|next`, `devices`, `play {json}`, `browse`). CI sets the manifest version from `<Version>`, runs `npm run pack` (validates too) and attaches
 `GameChanger.streamDeckPlugin` to the release. npm works in the sandbox, so `cd streamdeck && npm ci && npm run pack` here too.
 `@elgato/streamdeck` v3 needs `Software.MinimumVersion` 7.1+ in the manifest or the plugin crashes at startup (validate doesn't catch it).
 

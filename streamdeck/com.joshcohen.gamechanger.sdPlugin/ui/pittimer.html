@@ -6,17 +6,33 @@
   <div class="row"><label>Label</label><div class="field"><input type="text" data-setting="label" placeholder="PIT" value="PIT" maxlength="10"></div></div>
 
   <h4>Alarm</h4>
-  <div class="row"><label>Shortcut</label><div class="field"><input type="text" class="capture" id="shortcut" data-setting="shortcut" value="Ctrl+Alt+Shift+F12" readonly></div></div>
-  <div class="hint">Click the box, then press the keys. Use the same shortcut on your sound in Wave Link.</div>
-  <div class="row"><label>Play it</label><div class="field"><input type="number" data-setting="beeps" min="1" max="10" value="3" style="width:64px"> times,&nbsp;every <input type="number" data-setting="gap" min="0.2" max="10" step="0.1" value="1" style="width:64px"> sec</div></div>
+  <div class="row"><label>Alarm</label><div class="field"><select id="alarm" data-setting="alarm">
+    <option value="sound">Play a sound (through GameChanger)</option>
+    <option value="shortcut">Press a keyboard shortcut</option>
+  </select></div></div>
+
+  <div id="soundOpts">
+    <div class="row"><label>Sound file</label><div class="field"><input type="text" id="file" data-setting="file" placeholder="Choose a .wav or .mp3"><button onclick="browse()" id="browseBtn">Browse</button></div></div>
+    <div class="row"><label>Play on</label><div class="field"><select id="device" data-setting="device"><option value="">Default output</option></select></div></div>
+    <div class="hint" id="devHint">Pick the Wave Link channel or device the alarm should play on.</div>
+    <div class="row"><label>Volume</label><div class="field"><input type="number" data-setting="volume" min="0" max="200" value="80" style="width:64px"> %</div></div>
+    <div class="row"><label>Trim</label><div class="field">from <input type="number" data-setting="start" min="0" step="0.01" value="0" style="width:64px"> to <input type="number" data-setting="end" min="0" step="0.01" value="0" style="width:64px"> sec</div></div>
+    <div class="hint">0 to 0 plays the whole file.</div>
+  </div>
+
+  <div id="keyOpts" style="display:none">
+    <div class="row"><label>Shortcut</label><div class="field"><input type="text" class="capture" id="shortcut" data-setting="shortcut" value="Ctrl+Alt+Shift+F12" readonly></div></div>
+    <div class="hint">Click the box, then press the keys.</div>
+  </div>
+
+  <div class="row"><label>Repeat</label><div class="field"><input type="number" data-setting="beeps" min="1" max="10" value="3" style="width:64px"> times,&nbsp;every <input type="number" data-setting="gap" min="0.2" max="10" step="0.1" value="1" style="width:64px"> sec</div></div>
   <div class="row"><label></label><div class="field"><label><input type="checkbox" data-setting="overtime" checked>Count up after time is up</label></div></div>
-  <div class="row"><label></label><div class="field"><button onclick="sendToPlugin({cmd:'test'})">Test alarm</button><button onclick="sendIn3()" id="later">Send in 3 s</button></div></div>
+  <div class="row"><label></label><div class="field"><button onclick="sendToPlugin({cmd:'test'})">Test alarm</button><button onclick="sendIn3()" id="later" style="display:none">Send in 3 s</button></div></div>
+  <div class="hint warn" id="err"></div>
 
   <div class="box">
     <b>Press</b> to start, pause and resume. <b>Hold</b> to reset. Press again after the alarm to reset.<br><br>
-    <b>Wave Link setup:</b> on your soundboard sound (e.g. "loud censor beep"), set the keyboard shortcut to the one above,
-    and turn on <b>Use shortcuts in the background</b> in Wave Link's settings. Can't type the shortcut into Wave Link?
-    Click its shortcut box, then <b>Send in 3 s</b> here and switch to Wave Link.
+    <b>Play a sound</b> needs GameChanger running. To send it through Wave Link, pick a Wave Link channel under <b>Play on</b>.
   </div>
 <script src="pi.js"></script>
 <script>
@@ -37,6 +53,43 @@
     box.classList.remove("listening");
     save();
   });
+  const alarmSel = document.getElementById("alarm");
+  function showMode() {
+    const shortcut = alarmSel.value === "shortcut";
+    document.getElementById("soundOpts").style.display = shortcut ? "none" : "";
+    document.getElementById("keyOpts").style.display = shortcut ? "" : "none";
+    document.getElementById("later").style.display = shortcut ? "" : "none";
+  }
+  alarmSel.addEventListener("change", showMode);
+  const devSel = document.getElementById("device");
+  function addDevice(id, name) {
+    if ([...devSel.options].some((o) => o.value === id)) return;
+    const o = document.createElement("option"); o.value = id; o.textContent = name; devSel.appendChild(o);
+  }
+  window.onSettings = (s) => {
+    if (!s.alarm) alarmSel.value = "sound";
+    if (s.device) { addDevice(s.device, s.deviceName || "Saved device"); devSel.value = s.device; }
+    showMode();
+  };
+  devSel.addEventListener("change", () => { settings.deviceName = devSel.selectedOptions[0]?.textContent || ""; save(); });
+  window.onPluginMessage = (p) => {
+    const err = document.getElementById("err");
+    if (p.devices) {
+      p.devices.forEach((d) => addDevice(d.id, d.name));
+      [...devSel.options].forEach((o) => { if (o.textContent === "Saved device") { const d = p.devices.find((x) => x.id === o.value); if (d) o.textContent = d.name; } });
+      if (settings.device) devSel.value = settings.device;
+      document.getElementById("devHint").innerHTML = p.offline
+        ? '<span class="warn">GameChanger isn\'t running, so the device list can\'t load.</span>'
+        : "Pick the Wave Link channel or device the alarm should play on.";
+    }
+    if (p.file) { document.getElementById("file").value = p.file; save(); err.textContent = ""; }
+    if (p.error) err.textContent = p.error;
+    const b = document.getElementById("browseBtn"); b.textContent = "Browse"; b.disabled = false;
+  };
+  function browse() {
+    const b = document.getElementById("browseBtn"); b.textContent = "Opening..."; b.disabled = true;
+    sendToPlugin({ cmd: "browse" });
+  }
   function sendIn3() {
     const b = document.getElementById("later");
     sendToPlugin({ cmd: "testDelay" });

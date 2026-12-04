@@ -3,6 +3,19 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.9.0 (2026-12-04)
+
+**New**
+- **Pit timer alarm plays a sound file.** In the Pit Timer button settings, choose **Play a sound**, then:
+  - **Browse** to your sound. GameChanger opens the file picker.
+  - Pick where it plays under **Play on**. Any output works, including a Wave Link channel.
+  - Set the volume and trim it (for example 0.03 to 0.61 seconds).
+
+  GameChanger plays the sound, so it doesn't rely on Wave Link keyboard shortcuts. GameChanger needs to be running. **Press a keyboard shortcut** is still there if you'd rather use that.
+- **Test alarm** plays the sound once so you can check the device and volume.
+
+To record the alarm into your clips, add the output it plays on as an audio source on the Audio page.
+
 ## 0.8.1 (2026-12-04)
 
 **Fixed**

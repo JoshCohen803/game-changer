@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using GameChanger.Audio;
 using GameChanger.Util;
 
 namespace GameChanger.Core;
@@ -9,6 +10,7 @@ namespace GameChanger.Core;
 /// Local control channel for the Stream Deck plugin and scripts: named pipe \\.\pipe\GameChanger.Control.
 /// Send one line, get one JSON line back. Commands:
 ///   status | clip [seconds] | marker [label] | record start|stop|toggle | scene &lt;name&gt;|next
+///   devices | play {"file","device","volume","start","end"} | browse [title]
 /// </summary>
 public sealed class ControlServer : IDisposable
 {
@@ -93,10 +95,35 @@ public sealed class ControlServer : IDisposable
                 _engine.SwitchScene(target);
                 return Status();
 
+            case "devices":
+                return new { ok = true, devices = SoundPlayer.OutputDevices().Select(d => new { id = d.Id, name = d.Name }).ToArray() };
+
+            case "play":
+                try
+                {
+                    var p = JsonSerializer.Deserialize<PlayRequest>(arg, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                            ?? throw new ArgumentException("Nothing to play");
+                    if (string.IsNullOrWhiteSpace(p.File)) return Fail("Pick a sound file");
+                    SoundPlayer.Play(p.File, p.Device, p.Volume ?? 1, p.Start ?? 0, p.End ?? 0);
+                    return Ok("Playing");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn($"Stream Deck sound: {ex.Message}");
+                    return Fail(ex.Message);
+                }
+
+            case "browse":
+                if (_engine.PickFile is null) return Fail("Open the GameChanger window app to pick a file");
+                var file = _engine.PickFile(string.IsNullOrWhiteSpace(arg) ? "Choose a sound" : arg);
+                return new { ok = true, file };
+
             default:
                 return Fail($"Unknown command \"{cmd}\"");
         }
     }
+
+    private sealed record PlayRequest(string? File, string? Device, double? Volume, double? Start, double? End);
 
     private object Status() => new
     {
