@@ -37,6 +37,9 @@ public sealed class Engine : IAsyncDisposable
         _session is { HasExited: false } s ? s.Levels : Array.Empty<(string, float)>();
 
     /// <summary>Recording started or stopped.</summary>
+    /// <summary>The game window being recorded, or zero when recording the whole monitor (or not recording).</summary>
+    public IntPtr CaptureWindow => _session is { HasExited: false } s ? s.CaptureWindow : IntPtr.Zero;
+
     /// <summary>Shows a file picker (set by the window app). Returns the chosen path, or null.</summary>
     public Func<string, string?>? PickFile { get; set; }
 
@@ -142,7 +145,44 @@ public sealed class Engine : IAsyncDisposable
                 Log.Error("Can't record: ffmpeg.exe not found.");
                 return;
             }
-            _session = SessionRecorder.Start(Config, FfmpegPath, name);
+            var window = IntPtr.Zero;
+            var watched = _runningGame;
+            // Which window to capture: a window you picked in Settings, or the running game's.
+            var target = Config.Video.Capture switch
+            {
+                "window" when !string.IsNullOrWhiteSpace(Config.Video.CaptureProcess) =>
+                    new GameConfig { Name = Config.Video.CaptureProcess, Process = Config.Video.CaptureProcess },
+                "game" => watched,
+                _ => null,
+            };
+            if (target != null)
+            {
+                window = GameWindow.Find(target);
+                // Only wait for a game that's starting up; a picked window that isn't open means "use the monitor".
+                if (window == IntPtr.Zero && target == watched) Log.Info($"Waiting for the {target.Name} window...");
+                for (int i = 0; window == IntPtr.Zero && target == watched && i < 90; i++)
+                {
+                    await Task.Delay(1000);
+                    if (_runningGame != watched) return; // the game closed before its window showed up
+                    window = GameWindow.Find(target);
+                }
+                if (window == IntPtr.Zero) Log.Warn($"Couldn't find the {target.Name} window; recording the whole monitor instead.");
+            }
+
+            _session = SessionRecorder.Start(Config, FfmpegPath, name, window);
+            if (window != IntPtr.Zero)
+            {
+                // If window capture fails to start (old FFmpeg, exclusive fullscreen...), fall back to the monitor.
+                await Task.Delay(3000);
+                if (_session.HasExited && GameWindow.IsAlive(window))
+                {
+                    Log.Warn("Game window capture didn't start; recording the whole monitor instead.");
+                    await _session.DisposeAsync();
+                    _session = SessionRecorder.Start(Config, FfmpegPath, name);
+                }
+                else if (!_session.HasExited)
+                    Log.Info($"Capturing only the {name} window; things on top of it aren't recorded.");
+            }
             _sessionIsManual = manual;
             _session.LogScene(Config.ActiveScene);
         }

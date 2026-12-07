@@ -176,6 +176,8 @@ public static partial class Program
         var filters = await Ffmpeg.RunAsync(ffmpeg, new[] { "-hide_banner", "-filters" }, TimeSpan.FromSeconds(20));
         if (filters.StdOut.Contains("ddagrab")) Pass("ddagrab screen capture is available.");
         else Fail("This FFmpeg build has no ddagrab filter. Use a recent full build (6.1 or newer).");
+        if (filters.StdOut.Contains("gfxcapture")) Pass("gfxcapture game window capture is available.");
+        else Log.Warn("This FFmpeg build has no gfxcapture filter (8.1 or newer), so game window capture falls back to the whole monitor.");
 
         var encoders = await Ffmpeg.RunAsync(ffmpeg, new[] { "-hide_banner", "-encoders" }, TimeSpan.FromSeconds(20));
         if (encoders.StdOut.Contains(config.Video.Encoder)) Pass($"Encoder {config.Video.Encoder} is in this build.");

@@ -53,6 +53,12 @@ public sealed class VideoConfig
 {
     /// <summary>Which monitor to capture (0 = primary output of the first GPU).</summary>
     public int MonitorIndex { get; set; } = 0;
+    /// <summary>"game" = capture only the running game's window (things on top of it aren't recorded);
+    /// "window" = always capture the app in CaptureProcess; "display" = the whole monitor.
+    /// When there's no window to capture, the monitor is recorded.</summary>
+    public string Capture { get; set; } = "game";
+    /// <summary>Process name (without .exe) of the app to capture when Capture is "window".</summary>
+    public string CaptureProcess { get; set; } = "";
     public int Framerate { get; set; } = 60;
     /// <summary>hevc_nvenc, h264_nvenc, av1_nvenc, ...</summary>
     public string Encoder { get; set; } = "hevc_nvenc";

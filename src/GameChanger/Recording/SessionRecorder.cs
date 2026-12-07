@@ -8,7 +8,7 @@ using GameChanger.Util;
 namespace GameChanger.Recording;
 
 /// <summary>
-/// Records one session: FFmpeg captures the monitor with Desktop Duplication (ddagrab),
+/// Records one session: FFmpeg captures the game window (gfxcapture) or the monitor with Desktop Duplication (ddagrab),
 /// encodes on the GPU, and writes fixed-length MKV segments. Each configured audio
 /// device is fed in through its own named pipe and becomes its own audio track.
 /// </summary>
@@ -26,6 +26,8 @@ public sealed class SessionRecorder : IAsyncDisposable
     public DateTime StartedAt { get; }
     /// <summary>Real time when FFmpeg started writing (session time 0).</summary>
     public DateTime StartedAtUtc { get; private set; }
+    /// <summary>The game window being captured, or zero when capturing the monitor.</summary>
+    public IntPtr CaptureWindow { get; private set; }
     public IReadOnlyList<string> TrackNames { get; }
 
     /// <summary>Live loudness of each recorded track (name, 0..1), for meters.</summary>
@@ -48,7 +50,7 @@ public sealed class SessionRecorder : IAsyncDisposable
         TrackNames = tracks.Select(t => t.Name).ToList();
     }
 
-    public static SessionRecorder Start(AppConfig config, string ffmpegPath, string gameName)
+    public static SessionRecorder Start(AppConfig config, string ffmpegPath, string gameName, IntPtr window = default)
     {
         var folder = Path.Combine(config.SessionsFolder, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{Glob.SafeFileName(gameName)}");
         Directory.CreateDirectory(folder);
@@ -72,7 +74,7 @@ public sealed class SessionRecorder : IAsyncDisposable
             }
         }
 
-        var args = BuildArgs(config, folder, tracks);
+        var args = BuildArgs(config, folder, tracks, window);
         var psi = new ProcessStartInfo(ffmpegPath)
         {
             RedirectStandardInput = true,
@@ -96,7 +98,10 @@ public sealed class SessionRecorder : IAsyncDisposable
         proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (log) log.WriteLine(e.Data); };
         proc.Exited += (_, _) =>
         {
-            if (!recorder._stopping)
+            if (recorder._stopping) return;
+            if (window != IntPtr.Zero && proc.ExitCode == 0)
+                Log.Info("The game window closed, so the recording finished.");
+            else
                 Log.Error($"FFmpeg exited unexpectedly (code {proc.ExitCode}). See {Path.Combine(folder, "ffmpeg.log")}");
         };
 
@@ -106,6 +111,7 @@ public sealed class SessionRecorder : IAsyncDisposable
             throw new InvalidOperationException("Could not start FFmpeg");
         }
         recorder.StartedAtUtc = DateTime.UtcNow;
+        recorder.CaptureWindow = window;
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
@@ -114,7 +120,13 @@ public sealed class SessionRecorder : IAsyncDisposable
         return recorder;
     }
 
-    private static List<string> BuildArgs(AppConfig config, string folder, List<AudioTrackSource> tracks)
+    /// <summary>The video input: the game window (Windows.Graphics.Capture) or the whole monitor (Desktop Duplication).</summary>
+    public static string VideoSource(VideoConfig v, IntPtr window, int fps) => window != IntPtr.Zero
+        ? $"gfxcapture=hwnd={(ulong)window}:max_framerate={fps}:capture_cursor={(v.DrawMouse ? 1 : 0)}" +
+          ":width=-2:height=-2:resize_mode=scale_aspect"
+        : $"ddagrab=output_idx={v.MonitorIndex}:framerate={fps}:draw_mouse={(v.DrawMouse ? 1 : 0)}";
+
+    private static List<string> BuildArgs(AppConfig config, string folder, List<AudioTrackSource> tracks, IntPtr window)
     {
         var v = config.Video;
         var inv = CultureInfo.InvariantCulture;
@@ -123,8 +135,7 @@ public sealed class SessionRecorder : IAsyncDisposable
         var a = new List<string>
         {
             "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:1", "-y",
-            "-f", "lavfi", "-i",
-            $"ddagrab=output_idx={v.MonitorIndex}:framerate={v.Framerate}:draw_mouse={(v.DrawMouse ? 1 : 0)}",
+            "-f", "lavfi", "-i", VideoSource(v, window, v.Framerate),
         };
 
         foreach (var t in tracks)
@@ -141,7 +152,11 @@ public sealed class SessionRecorder : IAsyncDisposable
         a.AddRange(new[] { "-map", "0:v" });
         for (int i = 0; i < tracks.Count; i++) a.AddRange(new[] { "-map", $"{i + 1}:a" });
 
-        if (!string.IsNullOrWhiteSpace(v.ExtraFilter)) a.AddRange(new[] { "-vf", v.ExtraFilter });
+        // Window capture delivers frames whenever the game draws; fps makes the rate steady.
+        var filters = new List<string>();
+        if (window != IntPtr.Zero) filters.Add($"fps={v.Framerate}");
+        if (!string.IsNullOrWhiteSpace(v.ExtraFilter)) filters.Add(v.ExtraFilter);
+        if (filters.Count > 0) a.AddRange(new[] { "-vf", string.Join(",", filters) });
 
         a.AddRange(new[] { "-c:v", v.Encoder });
         if (!string.IsNullOrWhiteSpace(v.Preset)) a.AddRange(new[] { "-preset", v.Preset });

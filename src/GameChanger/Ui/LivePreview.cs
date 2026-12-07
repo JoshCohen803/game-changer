@@ -31,14 +31,28 @@ internal sealed class LivePreview : IDisposable
 
     public LivePreview(Dispatcher dispatcher) => _dispatcher = dispatcher;
 
-    public void Start(string? ffmpeg, int monitorIndex, bool drawMouse)
+    /// <summary>The game window being previewed, or zero for the monitor.</summary>
+    public IntPtr Window { get; private set; }
+
+    public void Start(string? ffmpeg, int monitorIndex, bool drawMouse, IntPtr window = default)
     {
         if (Running) return;
         Running = true;
+        Window = window;
 
-        var monitor = ScreenGrabber.MonitorSize(monitorIndex);
+        double srcW = 16, srcH = 9; // e.g. a minimized game window reports no size
+        if (window != IntPtr.Zero)
+        {
+            var (ww, wh) = GameChanger.Watch.GameWindow.ClientSize(window);
+            if (ww > 0 && wh > 0) (srcW, srcH) = (ww, wh);
+        }
+        else
+        {
+            var monitor = ScreenGrabber.MonitorSize(monitorIndex);
+            (srcW, srcH) = (monitor.Width, monitor.Height);
+        }
         _width = 960;
-        _height = Math.Max(2, (int)Math.Round(_width * monitor.Height / monitor.Width / 2) * 2);
+        _height = Math.Max(2, (int)Math.Round(_width * srcH / srcW / 2) * 2);
         EnsureBitmap(_width, _height);
 
         if (ffmpeg is null)
@@ -57,8 +71,8 @@ internal sealed class LivePreview : IDisposable
         foreach (var a in new[]
                  {
                      "-hide_banner", "-loglevel", "error",
-                     "-f", "lavfi", "-i", $"ddagrab=output_idx={monitorIndex}:framerate={Fps}:draw_mouse={(drawMouse ? 1 : 0)}",
-                     "-vf", $"hwdownload,format=bgra,scale={_width}:{_height}:flags=bilinear",
+                     "-f", "lavfi", "-i", Recording.SessionRecorder.VideoSource(new GameChanger.Config.VideoConfig { MonitorIndex = monitorIndex, DrawMouse = drawMouse }, window, Fps),
+                     "-vf", $"hwdownload,format=bgra,scale={_width}:{_height}:flags=bilinear{(window != IntPtr.Zero ? $",fps={Fps}" : "")}",
                      "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1",
                  })
             psi.ArgumentList.Add(a);

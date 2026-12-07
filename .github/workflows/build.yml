@@ -102,6 +102,7 @@ jobs:
           $filters = & publish/tools/ffmpeg.exe -hide_banner -filters | Out-String
           $encoders = & publish/tools/ffmpeg.exe -hide_banner -encoders | Out-String
           if ($filters -notmatch 'ddagrab') { throw "Bundled FFmpeg has no ddagrab screen capture" }
+          if ($filters -notmatch 'gfxcapture') { throw "Bundled FFmpeg has no gfxcapture (game window capture)" }
           if ($encoders -notmatch 'hevc_nvenc') { throw "Bundled FFmpeg has no hevc_nvenc encoder" }
           & publish/tools/ffmpeg.exe -hide_banner -version | Select-Object -First 1
 

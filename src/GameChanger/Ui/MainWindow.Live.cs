@@ -60,9 +60,12 @@ public partial class MainWindow
     public void UpdatePreviewState()
     {
         if (_sampleMode) return;
+        // Preview what's recorded: the game window during window capture, otherwise the monitor.
+        var target = _engine.CaptureWindow;
+        if (_live.Running && PreviewWantedNow && _live.Window != target) _live.Stop();
         if (PreviewWantedNow && !_live.Running)
         {
-            _live.Start(_engine.FfmpegPath, _engine.Config.Video.MonitorIndex, _engine.Config.Video.DrawMouse);
+            _live.Start(_engine.FfmpegPath, _engine.Config.Video.MonitorIndex, _engine.Config.Video.DrawMouse, target);
             BindPreview();
         }
         else if (!PreviewWantedNow && _live.Running)

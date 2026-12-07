@@ -670,6 +670,8 @@ public partial class MainWindow : Window
             MonitorBox.Items.Add(label);
         }
         MonitorBox.SelectedIndex = _draft.Video.MonitorIndex;
+        CaptureBox.SelectedValue = _draft.Video.Capture is "display" or "window" ? _draft.Video.Capture : "game";
+        LoadWindows(_draft.Video.CaptureProcess);
 
         FpsBox.ItemsSource = new[] { "30", "60", "120", "144" };
         FpsBox.Text = _draft.Video.Framerate.ToString(CultureInfo.InvariantCulture);
@@ -692,7 +694,7 @@ public partial class MainWindow : Window
             ? new
             {
                 games = _games, tracks = _tracks, hotkeys = _hotkeys, scenes = _scenes,
-                folder = FolderBox.Text.Trim(), monitor = Math.Max(0, MonitorBox.SelectedIndex), fps = FpsBox.Text.Trim(),
+                folder = FolderBox.Text.Trim(), monitor = Math.Max(0, MonitorBox.SelectedIndex), capture = CaptureBox.SelectedValue as string ?? "game", window = WindowBox.SelectedValue as string ?? "", fps = FpsBox.Text.Trim(),
                 encoder = EncoderBox.SelectedValue as string ?? "", bitrate = BitrateBox.Text.Trim(),
                 retention = RetentionBox.Text.Trim(), grace = GraceBox.Text.Trim(), minfree = MinFreeBox.Text.Trim(), beep = BeepBox.IsChecked == true,
                 check = CheckUpdatesBox.IsChecked == true, pre = PrereleaseBox.IsChecked == true,
@@ -702,6 +704,8 @@ public partial class MainWindow : Window
                 games = (IEnumerable<GameConfig>)_engine.Config.Games, tracks = (IEnumerable<AudioTrackConfig>)_engine.Config.AudioTracks,
                 hotkeys = (IEnumerable<HotkeyConfig>)_engine.Config.Hotkeys, scenes = (IEnumerable<SceneConfig>)_engine.Config.Scenes,
                 folder = _engine.Config.RecordingsFolder, monitor = _engine.Config.Video.MonitorIndex,
+                capture = _engine.Config.Video.Capture is "display" or "window" ? _engine.Config.Video.Capture : "game",
+                window = _engine.Config.Video.CaptureProcess,
                 fps = _engine.Config.Video.Framerate.ToString(CultureInfo.InvariantCulture),
                 encoder = _engine.Config.Video.Encoder, bitrate = _engine.Config.Video.BitrateKbps.ToString(CultureInfo.InvariantCulture),
                 retention = _engine.Config.RetentionDays.ToString(CultureInfo.InvariantCulture),
@@ -726,6 +730,7 @@ public partial class MainWindow : Window
         if (!int.TryParse(BitrateBox.Text, out var kbps) || kbps is < 1000 or > 200000) { error = "Bitrate must be between 1000 and 200000 kbps."; return false; }
         if (!int.TryParse(RetentionBox.Text, out var days) || days < 0) { error = "Days must be 0 or more."; return false; }
         if (!int.TryParse(GraceBox.Text, out var grace) || grace < 0) { error = "Seconds must be 0 or more."; return false; }
+        if (CaptureBox.SelectedValue as string == "window" && WindowBox.SelectedValue is not string { Length: > 0 }) { error = "Pick the window to record."; return false; }
         if (!int.TryParse(MinFreeBox.Text, out var minFree) || minFree < 0) { error = "Free space must be 0 GB or more."; return false; }
         if (string.IsNullOrWhiteSpace(FolderBox.Text)) { error = "Choose a folder for recordings."; return false; }
         foreach (var h in _hotkeys)
@@ -751,6 +756,8 @@ public partial class MainWindow : Window
         _draft.Scenes = _scenes.ToList();
         _draft.RecordingsFolder = FolderBox.Text.Trim();
         _draft.Video.MonitorIndex = Math.Max(0, MonitorBox.SelectedIndex);
+        _draft.Video.Capture = CaptureBox.SelectedValue as string ?? "game";
+        _draft.Video.CaptureProcess = WindowBox.SelectedValue as string ?? "";
         _draft.Video.Framerate = fps;
         _draft.Video.Encoder = EncoderBox.SelectedValue as string ?? "hevc_nvenc";
         _draft.Video.BitrateKbps = kbps;
@@ -943,6 +950,7 @@ public partial class MainWindow : Window
         LoadSampleEditor();
         LoadSampleLive();
         LoadSampleStorage();
+        LoadSampleCapture();
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]
