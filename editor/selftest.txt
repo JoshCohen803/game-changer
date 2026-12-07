@@ -1,0 +1,16 @@
+Opened: 20.07s, 1280x720, tracks [Game, Mic], 2 markers, 2 scene marks
+Still at 2s: ok (1280x720)
+Still at 12.3s: ok (1280x720)
+Still at 19.5s: ok (1280x720)
+Played 3.0s wall time from 5.0s: position 7.97s, 90 frames shown (29.4 fps)
+Timeline thumbnails: 8 of 8
+Waveform Game: 401 buckets, max 0.15, avg 0.13
+Waveform Mic: 401 buckets, max 0.19, avg 0.12
+Saved range: 2026-12-07_01-31-27_Test_range.mp4 6.07s, tracks [Mix, Game, Mic]
+Clip info: starts 2026-01-01T12:00:07.5000000Z, scenes [0.0s Clean, 2.5s Bodycam]
+Trimmed: 2026-12-07_01-31-27_Test_range_trim.mp4 3.07s, tracks [Mix, Game, Mic]
+Clip in editor: tracks [Mix, Game, Mic], mutable sources [Game, Mic]
+Trimmed without Mic: 2026-12-07_01-31-27_Test_range_no-mic.mp4 5.07s, tracks [Mix, Game, Mic]
+  mix mean volume: -21.1 dB
+  game mean volume: -21.1 dB
+  mic mean volume: -21.1 dB
