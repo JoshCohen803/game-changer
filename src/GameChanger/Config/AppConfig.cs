@@ -84,7 +84,7 @@ public sealed class AudioTrackConfig
     /// <summary>"loopback" = record what plays on an output device. "input" = record a microphone/input.</summary>
     public string Mode { get; set; } = "loopback";
     public bool Enabled { get; set; } = true;
-    /// <summary>Push-to-talk key: when set, this track is silent in the recording unless the key is held
+    /// <summary>Push-to-talk keys, comma-separated ("N, NumpadMinus"): when set, this track is silent in the recording unless one is held
     /// (see AppConfig.PushToTalkEnabled / PushToTalkOnlyInGames). Empty = always record.</summary>
     public string PushToTalk { get; set; } = "";
 

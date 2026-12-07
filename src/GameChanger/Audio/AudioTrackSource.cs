@@ -54,7 +54,7 @@ public sealed class AudioTrackSource : IDisposable
         Name = config.Name;
         _ptt = KeyState.Parse(config.PushToTalk);
         if (_ptt is null && !string.IsNullOrWhiteSpace(config.PushToTalk))
-            Log.Warn($"Audio \"{Name}\": push-to-talk key \"{config.PushToTalk}\" isn't recognized, so it records all the time.");
+            Log.Warn($"Audio \"{Name}\": push-to-talk keys \"{config.PushToTalk}\" aren't recognized, so it records all the time.");
         _pttActive = pushToTalkActive ?? (() => true);
         _pipeName = pipeName;
 

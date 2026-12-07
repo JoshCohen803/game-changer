@@ -8,7 +8,18 @@ namespace GameChanger.Ui;
 /// <summary>Audio page: push-to-talk keys per track, and the switches that apply right away.</summary>
 public partial class MainWindow
 {
-    private const string PttListening = "Press a key...";
+    private const string PttListening = "Press a key to add...";
+    private (TextBox Box, string Key)? _pendingModifier;
+
+    private void PttBox_PreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (_pendingModifier is { } p && ReferenceEquals(p.Box, sender))
+        {
+            _pendingModifier = null;
+            e.Handled = true;
+            AddPtt(p.Box, p.Key);
+        }
+    }
 
     private void LoadPttSwitches()
     {
@@ -32,6 +43,15 @@ public partial class MainWindow
         if (box.DataContext is AudioTrackConfig t) t.PushToTalk = value;
     }
 
+    /// <summary>Adds a key to the track's list (or just shows it again if it's already there).</summary>
+    private static void AddPtt(TextBox box, string key)
+    {
+        var current = box.Tag as string ?? (box.DataContext as AudioTrackConfig)?.PushToTalk ?? "";
+        var keys = Input.KeyState.Split(current);
+        if (!keys.Contains(key, StringComparer.OrdinalIgnoreCase)) keys.Add(key);
+        SetPtt(box, string.Join(", ", keys));
+    }
+
     private static void SetPtt(TextBox box, string value)
     {
         SaveKey(box, value);
@@ -43,8 +63,8 @@ public partial class MainWindow
     private void PttBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         var box = (TextBox)sender;
-        box.Tag = box.Text; // what to restore if nothing is pressed
-        box.Text = PttListening;
+        box.Tag = (box.DataContext as AudioTrackConfig)?.PushToTalk ?? ""; // what to restore if nothing is pressed
+        box.Text = box.Tag is string { Length: > 0 } k ? $"{k}, {PttListening}" : PttListening;
     }
 
     private void PttBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -62,7 +82,12 @@ public partial class MainWindow
         switch (key)
         {
             case Key.Escape: Keyboard.ClearFocus(); return;
-            case Key.Back or Key.Delete when Keyboard.Modifiers == ModifierKeys.None: SetPtt(box, ""); return;
+            case Key.Back or Key.Delete when Keyboard.Modifiers == ModifierKeys.None:
+                // Remove the last key in the list.
+                var keys = Input.KeyState.Split(box.Tag as string);
+                if (keys.Count > 0) keys.RemoveAt(keys.Count - 1);
+                SetPtt(box, string.Join(", ", keys));
+                return;
         }
 
         var vk = KeyInterop.VirtualKeyFromKey(key);
@@ -81,13 +106,14 @@ public partial class MainWindow
         var combo = string.Join("+", parts);
         if (isModifier)
         {
-            // A modifier on its own is a common push-to-talk key (e.g. Alt); keep listening in case a combo follows.
-            SaveKey(box, combo);
-            box.Text = combo;
-            box.Tag = combo;
+            // A modifier on its own is a common push-to-talk key (e.g. Alt), but a combo may follow:
+            // wait for the key to be let go before adding it.
+            box.Text = combo + "...";
+            _pendingModifier = (box, combo);
             return;
         }
-        SetPtt(box, combo);
+        _pendingModifier = null;
+        AddPtt(box, combo);
     }
 
     private void PttBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -103,7 +129,7 @@ public partial class MainWindow
         };
         if (name is null) return;
         e.Handled = true;
-        SetPtt(box, name);
+        AddPtt(box, name);
     }
 
     private void PttClear_Click(object sender, RoutedEventArgs e)

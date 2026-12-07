@@ -952,7 +952,7 @@ public partial class MainWindow : Window
         LoadSampleLive();
         LoadSampleStorage();
         LoadSampleCapture();
-        if (_tracks.Count > 0 && _tracks.FirstOrDefault(t => t.IsInput) is { } mic) { mic.PushToTalk = "N"; AudioList.Items.Refresh(); }
+        if (_tracks.Count > 0 && _tracks.FirstOrDefault(t => t.IsInput) is { } mic) { mic.PushToTalk = "N, NumpadMinus"; AudioList.Items.Refresh(); }
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]

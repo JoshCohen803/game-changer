@@ -5,38 +5,54 @@ namespace GameChanger.Input;
 /// <summary>
 /// A key or key combo that is checked by polling (GetAsyncKeyState), not registered as a hotkey,
 /// so the key still reaches the game and voice chat. Used for push-to-talk on audio tracks.
-/// Accepts things like "N", "CapsLock", "Mouse4", "Ctrl+B", "Alt".
+/// Accepts things like "N", "CapsLock", "Mouse4", "Ctrl+B", "Alt", and several separated by commas
+/// ("N, NumpadMinus"): holding any one of them counts.
 /// </summary>
 public sealed class KeyState
 {
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
 
-    private readonly int[] _keys;
+    private readonly int[][] _combos;
     public string Text { get; }
 
-    private KeyState(string text, int[] keys) { Text = text; _keys = keys; }
+    private KeyState(string text, int[][] combos) { Text = text; _combos = combos; }
 
+    /// <summary>True while any of the keys (or key combos) is held.</summary>
     public bool IsDown
     {
         get
         {
-            foreach (var k in _keys)
-                if ((GetAsyncKeyState(k) & 0x8000) == 0) return false;
-            return true;
+            foreach (var combo in _combos)
+            {
+                bool all = true;
+                foreach (var k in combo)
+                    if ((GetAsyncKeyState(k) & 0x8000) == 0) { all = false; break; }
+                if (all) return true;
+            }
+            return false;
         }
     }
 
+    /// <summary>Splits "N, Ctrl+B" into its separate keys.</summary>
+    public static List<string> Split(string? text) =>
+        (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
+    /// <summary>Parses the keys; ones it doesn't recognize are skipped. Null if none are usable.</summary>
     public static KeyState? Parse(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var keys = new List<int>();
-        foreach (var raw in text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        var combos = new List<int[]>();
+        foreach (var part in Split(text))
         {
-            var k = Code(raw.ToUpperInvariant().Replace(" ", ""));
-            if (k == 0) return null;
-            keys.Add(k);
+            var keys = new List<int>();
+            foreach (var raw in part.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var k = Code(raw.ToUpperInvariant().Replace(" ", ""));
+                if (k == 0) { keys.Clear(); break; }
+                keys.Add(k);
+            }
+            if (keys.Count > 0) combos.Add(keys.ToArray());
         }
-        return keys.Count == 0 ? null : new KeyState(text.Trim(), keys.ToArray());
+        return combos.Count == 0 ? null : new KeyState(text!.Trim(), combos.ToArray());
     }
 
     /// <summary>The name to show and save for a virtual-key code (matches what Parse accepts).</summary>
@@ -63,6 +79,11 @@ public sealed class KeyState
         0x22 => "PageDown",
         >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => ((char)vk).ToString(),
         >= 0x60 and <= 0x69 => $"Numpad{vk - 0x60}",
+        0x6A => "NumpadMultiply",
+        0x6B => "NumpadPlus",
+        0x6D => "NumpadMinus",
+        0x6E => "NumpadDot",
+        0x6F => "NumpadDivide",
         >= 0x70 and <= 0x87 => $"F{vk - 0x6F}",
         _ => $"Key{vk}",
     };
@@ -72,6 +93,14 @@ public sealed class KeyState
         if (k.Length == 1 && (k[0] is >= 'A' and <= 'Z' or >= '0' and <= '9')) return k[0];
         if (k.Length >= 2 && k[0] == 'F' && int.TryParse(k[1..], out var f) && f is >= 1 and <= 24) return 0x6F + f;
         if (k.StartsWith("NUMPAD") && int.TryParse(k[6..], out var n) && n is >= 0 and <= 9) return 0x60 + n;
+        switch (k)
+        {
+            case "NUMPADMULTIPLY" or "NUMPAD*": return 0x6A;
+            case "NUMPADPLUS" or "NUMPAD+": return 0x6B;
+            case "NUMPADMINUS" or "NUMPAD-": return 0x6D;
+            case "NUMPADDOT" or "NUMPAD.": return 0x6E;
+            case "NUMPADDIVIDE" or "NUMPAD/": return 0x6F;
+        }
         if (k.StartsWith("KEY") && int.TryParse(k[3..], out var raw) && raw is > 0 and < 256) return raw;
         return k switch
         {

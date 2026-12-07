@@ -3,6 +3,12 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.11.1 (2026-12-06)
+
+**Changed**
+- **Several push-to-talk keys per track.** Click a track's push-to-talk box and press a key to add it. Add as many as you like, for example **N** for talking in city and **NumpadMinus** for the radio. The track stays muted in the recording until you hold any one of them. Backspace removes the last key, and the X button removes them all.
+- Numpad keys now show proper names (NumpadMinus, NumpadPlus...). Before, the numpad minus key showed as "Key109".
+
 ## 0.11.0 (2026-12-06)
 
 **New**

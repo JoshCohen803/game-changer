@@ -768,9 +768,9 @@
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE720;" FontSize="20" Margin="0,0,12,0" VerticalAlignment="Center" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Style="{StaticResource SettingLabel}" Text="Push-to-talk" />
+                                    <TextBlock Style="{StaticResource SettingLabel}" Text="Push-to-talk (push to unmute)" />
                                     <TextBlock Style="{StaticResource Subtle}" FontSize="12" TextWrapping="Wrap" Margin="0,0,16,0"
-                                               Text="Tracks with a push-to-talk key are only recorded while you hold it, e.g. your mic only when you talk in city. The key still works in the game and Discord. Applies right away." />
+                                               Text="Tracks with push-to-talk keys stay muted in the recording until you hold one of their keys, e.g. N for city and NumpadMinus for radio. The keys still work in the game and Discord. Applies right away." />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -819,14 +819,14 @@
                                                 <TextBlock Text="Push-to-talk" Style="{StaticResource ColumnHeader}" Width="176" VerticalAlignment="Center" />
                                                 <TextBox Width="210" IsReadOnly="True" Cursor="Hand"
                                                          Text="{Binding PushToTalk, Mode=OneWay}"
-                                                         ToolTip="Click, then press a key, key combo or mouse side button. Backspace clears it."
+                                                         ToolTip="Click, then press a key, key combo or mouse side button to add it. Add as many as you like: holding any one records. Backspace removes the last one."
                                                          GotKeyboardFocus="PttBox_GotFocus" LostKeyboardFocus="PttBox_LostFocus"
-                                                         PreviewKeyDown="PttBox_PreviewKeyDown" PreviewMouseDown="PttBox_PreviewMouseDown" />
-                                                <Button Margin="8,0,0,0" Click="PttClear_Click" ToolTip="Always record this track">
+                                                         PreviewKeyDown="PttBox_PreviewKeyDown" PreviewKeyUp="PttBox_PreviewKeyUp" PreviewMouseDown="PttBox_PreviewMouseDown" />
+                                                <Button Margin="8,0,0,0" Click="PttClear_Click" ToolTip="Remove all keys (always record this track)">
                                                     <TextBlock Style="{StaticResource Icon}" Text="&#xE894;" FontSize="12" />
                                                 </Button>
                                                 <TextBlock Style="{StaticResource Subtle}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                           Text="Empty = always recorded. Set a key to record only while it's held." />
+                                                           Text="Click to add keys; holding any of them records. Empty = always recorded." />
                                             </DockPanel>
                                         </Grid>
                                     </Border>
