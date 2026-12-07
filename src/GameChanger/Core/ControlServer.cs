@@ -10,7 +10,7 @@ namespace GameChanger.Core;
 /// Local control channel for the Stream Deck plugin and scripts: named pipe \\.\pipe\GameChanger.Control.
 /// Send one line, get one JSON line back. Commands:
 ///   status | clip [seconds] | marker [label] | record start|stop|toggle | scene &lt;name&gt;|next
-///   devices | play {"file","device","volume","start","end"} | browse [title]
+///   ptt on|off|toggle | devices | play {"file","device","volume","start","end"} | browse [title]
 /// </summary>
 public sealed class ControlServer : IDisposable
 {
@@ -95,6 +95,11 @@ public sealed class ControlServer : IDisposable
                 _engine.SwitchScene(target);
                 return Status();
 
+            case "ptt":
+                var on = arg.ToLowerInvariant() switch { "on" => true, "off" => false, _ => !config.PushToTalkEnabled };
+                _engine.SetPushToTalk(on);
+                return Status();
+
             case "devices":
                 return new { ok = true, devices = SoundPlayer.OutputDevices().Select(d => new { id = d.Id, name = d.Name }).ToArray() };
 
@@ -133,6 +138,9 @@ public sealed class ControlServer : IDisposable
         seconds = (int)_engine.RecordingTime.TotalSeconds,
         scene = _engine.ActiveScene,
         scenes = _engine.Config.Scenes.Select(x => x.Name).ToArray(),
+        ptt = _engine.Config.PushToTalkEnabled,
+        pttTracks = _engine.Config.AudioTracks.Where(t => t.Enabled && !string.IsNullOrWhiteSpace(t.PushToTalk)).Select(t => t.Name).ToArray(),
+        pttMuted = _engine.PttMutedTracks,
         clips = _engine.Config.Hotkeys.Where(h => h.Action == "clip").Select(h => h.Seconds).Distinct().ToArray(),
     };
 

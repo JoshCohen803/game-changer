@@ -37,6 +37,21 @@ public sealed class Engine : IAsyncDisposable
         _session is { HasExited: false } s ? s.Levels : Array.Empty<(string, float)>();
 
     /// <summary>Recording started or stopped.</summary>
+    /// <summary>Whether push-to-talk keys mute their tracks right now (read live, so the switch works mid-recording).</summary>
+    private bool PushToTalkActive() => Config.PushToTalkEnabled && (!Config.PushToTalkOnlyInGames || !_sessionIsManual);
+
+    /// <summary>Turns push-to-talk on or off and saves it (Stream Deck / tray).</summary>
+    public void SetPushToTalk(bool on, bool? onlyInGames = null)
+    {
+        Config.PushToTalkEnabled = on;
+        if (onlyInGames is { } g) Config.PushToTalkOnlyInGames = g;
+        SaveUiSettings();
+        Log.Info(on ? "Push-to-talk on." : "Push-to-talk off: every track records all the time.");
+        StateChanged?.Invoke();
+    }
+
+    public IReadOnlyList<string> PttMutedTracks => _session is { HasExited: false } s ? s.PttMuted : Array.Empty<string>();
+
     /// <summary>The game window being recorded, or zero when recording the whole monitor (or not recording).</summary>
     public IntPtr CaptureWindow => _session is { HasExited: false } s ? s.CaptureWindow : IntPtr.Zero;
 
@@ -82,7 +97,10 @@ public sealed class Engine : IAsyncDisposable
     {
         // The active scene is switched live (hotkeys, buttons), so keep the current one unless it was removed.
         config.ActiveScene = Config.ActiveScene;
-        config.Ui = Config.Ui; // window preferences are saved as they change
+        config.Ui = Config.Ui;
+        // Push-to-talk switches apply instantly from the Audio page / Stream Deck, outside the Settings save.
+        config.PushToTalkEnabled = Config.PushToTalkEnabled;
+        config.PushToTalkOnlyInGames = Config.PushToTalkOnlyInGames; // window preferences are saved as they change
         Config = config;
         EnsureActiveScene();
         ConfigStore.Save(config, ConfigPath);
@@ -145,6 +163,7 @@ public sealed class Engine : IAsyncDisposable
                 Log.Error("Can't record: ffmpeg.exe not found.");
                 return;
             }
+            _sessionIsManual = manual;
             var window = IntPtr.Zero;
             var watched = _runningGame;
             // Which window to capture: a window you picked in Settings, or the running game's.
@@ -169,7 +188,7 @@ public sealed class Engine : IAsyncDisposable
                 if (window == IntPtr.Zero) Log.Warn($"Couldn't find the {target.Name} window; recording the whole monitor instead.");
             }
 
-            _session = SessionRecorder.Start(Config, FfmpegPath, name, window);
+            _session = SessionRecorder.Start(Config, FfmpegPath, name, window, PushToTalkActive);
             if (window != IntPtr.Zero)
             {
                 // If window capture fails to start (old FFmpeg, exclusive fullscreen...), fall back to the monitor.
@@ -178,7 +197,7 @@ public sealed class Engine : IAsyncDisposable
                 {
                     Log.Warn("Game window capture didn't start; recording the whole monitor instead.");
                     await _session.DisposeAsync();
-                    _session = SessionRecorder.Start(Config, FfmpegPath, name);
+                    _session = SessionRecorder.Start(Config, FfmpegPath, name, default, PushToTalkActive);
                 }
                 else if (!_session.HasExited)
                     Log.Info($"Capturing only the {name} window; things on top of it aren't recorded.");

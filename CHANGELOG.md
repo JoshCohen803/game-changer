@@ -3,6 +3,18 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.11.0 (2026-12-06)
+
+**New**
+- **Push-to-talk recording.** On the Audio page, give a track a **push-to-talk key**. That track is then only recorded while you hold the key, for example your mic only when you talk in city.
+  - The key can be a single key, a combo, or a mouse side button.
+  - It still works normally in the game and Discord; GameChanger only watches it.
+  - A short tail keeps the ends of words.
+- **Push-to-talk switches** at the top of the Audio page. They apply right away, even mid-recording:
+  - **On/Off** turns push-to-talk off so every track records all the time.
+  - **Only in game recordings** (on by default) records those tracks normally when you record something that isn't a game.
+- **Stream Deck: Push-to-talk On/Off** key. While recording it shows whether your mic is *talking* or *muted*. Install the new `GameChanger.streamDeckPlugin` to get it.
+
 ## 0.10.0 (2026-12-06)
 
 **New**

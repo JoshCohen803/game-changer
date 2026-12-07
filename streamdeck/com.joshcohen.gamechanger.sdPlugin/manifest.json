@@ -114,6 +114,24 @@
           "ShowTitle": true
         }
       ]
+    },
+    {
+      "UUID": "com.joshcohen.gamechanger.ptt",
+      "Name": "Push-to-talk On/Off",
+      "Tooltip": "Turns GameChanger's push-to-talk recording on or off",
+      "Icon": "imgs/mic-icon",
+      "PropertyInspectorPath": "ui/ptt.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "imgs/mic-key",
+          "TitleAlignment": "bottom",
+          "ShowTitle": true
+        }
+      ]
     }
   ]
 }

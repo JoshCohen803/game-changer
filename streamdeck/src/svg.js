@@ -13,6 +13,10 @@ const ICONS = {
   scene: (c) =>
     `<rect x="42" y="28" width="26" height="22" rx="4" fill="${c}"/><rect x="76" y="28" width="26" height="22" rx="4" fill="${c}" opacity=".55"/>` +
     `<rect x="42" y="56" width="26" height="22" rx="4" fill="${c}" opacity=".55"/><rect x="76" y="56" width="26" height="22" rx="4" fill="${c}" opacity=".55"/>`,
+  mic: (c) =>
+    `<rect x="60" y="24" width="24" height="40" rx="12" fill="${c}"/>` +
+    `<path d="M50 52 a22 22 0 0 0 44 0" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/>` +
+    `<path d="M72 74 V84" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`,
   offline: (c) => `<circle cx="72" cy="52" r="22" fill="none" stroke="${c}" stroke-width="6"/><path d="M56 68 L88 36" stroke="${c}" stroke-width="6"/>`,
 };
 

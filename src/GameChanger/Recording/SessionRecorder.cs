@@ -31,6 +31,9 @@ public sealed class SessionRecorder : IAsyncDisposable
     public IReadOnlyList<string> TrackNames { get; }
 
     /// <summary>Live loudness of each recorded track (name, 0..1), for meters.</summary>
+    /// <summary>Tracks currently muted by push-to-talk.</summary>
+    public IReadOnlyList<string> PttMuted => _tracks.Where(t => t.PttMuted).Select(t => t.Name).ToList();
+
     public IReadOnlyList<(string Name, float Level)> Levels => _tracks.Select(t => (t.Name, t.Level)).ToList();
 
     /// <summary>How far into the session FFmpeg has written, in seconds.</summary>
@@ -50,7 +53,7 @@ public sealed class SessionRecorder : IAsyncDisposable
         TrackNames = tracks.Select(t => t.Name).ToList();
     }
 
-    public static SessionRecorder Start(AppConfig config, string ffmpegPath, string gameName, IntPtr window = default)
+    public static SessionRecorder Start(AppConfig config, string ffmpegPath, string gameName, IntPtr window = default, Func<bool>? pushToTalkActive = null)
     {
         var folder = Path.Combine(config.SessionsFolder, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{Glob.SafeFileName(gameName)}");
         Directory.CreateDirectory(folder);
@@ -62,7 +65,7 @@ public sealed class SessionRecorder : IAsyncDisposable
         {
             try
             {
-                var src = new AudioTrackSource(t, $"{pipePrefix}_{i}");
+                var src = new AudioTrackSource(t, $"{pipePrefix}_{i}", pushToTalkActive);
                 i++;
                 Log.Info($"Audio track {i}: \"{src.Name}\" <- {src.DeviceName}");
                 tracks.Add(src);

@@ -654,6 +654,7 @@ public partial class MainWindow : Window
         _hotkeys = new ObservableCollection<HotkeyConfig>(_draft.Hotkeys);
         GamesList.ItemsSource = _games;
         AudioList.ItemsSource = _tracks;
+        LoadPttSwitches();
         HotkeysList.ItemsSource = _hotkeys;
         UpdateGamesEmpty();
         LoadScenesFromDraft();
@@ -951,6 +952,7 @@ public partial class MainWindow : Window
         LoadSampleLive();
         LoadSampleStorage();
         LoadSampleCapture();
+        if (_tracks.Count > 0 && _tracks.FirstOrDefault(t => t.IsInput) is { } mic) { mic.PushToTalk = "N"; AudioList.Items.Refresh(); }
         ShowActiveScene("Bodycam");
 
         foreach (var line in new[]

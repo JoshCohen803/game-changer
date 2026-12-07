@@ -336,7 +336,28 @@ class SceneAction extends GcAction {
   }
 }
 
-const gcActions = [new ClipAction(), new MarkerAction(), new RecordAction(), new SceneAction()];
+class PttAction extends GcAction {
+  manifestId = `${UUID}.ptt`;
+  command() {
+    return "ptt toggle";
+  }
+  face(_s, st) {
+    if (st.offline) return OFFLINE();
+    if (!st.ptt) return svg.iconKey({ icon: "mic", iconColor: "#6B7079", line1: "PTT off", line2: "always rec", line1Color: "#A9AFBA" });
+    const muted = (st.pttMuted ?? []).length > 0;
+    const live = st.recording && !muted && (st.pttTracks ?? []).length > 0;
+    return svg.iconKey({
+      icon: "mic",
+      iconColor: live ? "#FFFFFF" : "#6CCB5F",
+      bg: live ? "#1F6B35" : "#123A22",
+      line1: "PTT on",
+      line2: !st.recording ? "" : live ? "talking" : "muted",
+      line2Color: "#B7E4B0",
+    });
+  }
+}
+
+const gcActions = [new ClipAction(), new MarkerAction(), new RecordAction(), new SceneAction(), new PttAction()];
 function refreshAll() {
   for (const a of gcActions) a.refresh().catch(() => {});
 }

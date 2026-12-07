@@ -14,6 +14,10 @@ public sealed class AppConfig
     public List<HotkeyConfig> Hotkeys { get; set; } = new();
     /// <summary>Session footage older than this is deleted (clips are kept). 0 = never.</summary>
     public int RetentionDays { get; set; } = 7;
+    /// <summary>Master switch for audio tracks that have a push-to-talk key.</summary>
+    public bool PushToTalkEnabled { get; set; } = true;
+    /// <summary>Only use push-to-talk in recordings of a game; recordings you start without a game record those tracks normally.</summary>
+    public bool PushToTalkOnlyInGames { get; set; } = true;
     /// <summary>When the recordings drive has less than this free, the oldest full sessions are deleted (0 = off).</summary>
     public int MinFreeGb { get; set; } = 20;
     public bool BeepOnClip { get; set; } = true;
@@ -80,6 +84,9 @@ public sealed class AudioTrackConfig
     /// <summary>"loopback" = record what plays on an output device. "input" = record a microphone/input.</summary>
     public string Mode { get; set; } = "loopback";
     public bool Enabled { get; set; } = true;
+    /// <summary>Push-to-talk key: when set, this track is silent in the recording unless the key is held
+    /// (see AppConfig.PushToTalkEnabled / PushToTalkOnlyInGames). Empty = always record.</summary>
+    public string PushToTalk { get; set; } = "";
 
     public bool IsInput => Mode.Equals("input", StringComparison.OrdinalIgnoreCase);
 }

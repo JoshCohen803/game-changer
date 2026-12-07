@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using GameChanger.Config;
+using GameChanger.Input;
 using GameChanger.Util;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -31,6 +32,16 @@ public sealed class AudioTrackSource : IDisposable
 
     private float _level;
 
+    // Push-to-talk: the track is silent unless the key is held, with a short tail so word endings aren't cut.
+    private static readonly TimeSpan PttHang = TimeSpan.FromMilliseconds(300);
+    private readonly KeyState? _ptt;
+    private readonly Func<bool> _pttActive;
+    private float _gain = 1;
+    private long _pttLastDownTicks;
+
+    /// <summary>True while push-to-talk is muting this track.</summary>
+    public bool PttMuted { get; private set; }
+
     public string Name { get; }
 
     /// <summary>Current loudness (0..1, peak with a short release) of what's being recorded, for meters.</summary>
@@ -38,9 +49,13 @@ public sealed class AudioTrackSource : IDisposable
     public string DeviceName { get; }
     public string PipePath => $@"\\.\pipe\{_pipeName}";
 
-    public AudioTrackSource(AudioTrackConfig config, string pipeName)
+    public AudioTrackSource(AudioTrackConfig config, string pipeName, Func<bool>? pushToTalkActive = null)
     {
         Name = config.Name;
+        _ptt = KeyState.Parse(config.PushToTalk);
+        if (_ptt is null && !string.IsNullOrWhiteSpace(config.PushToTalk))
+            Log.Warn($"Audio \"{Name}\": push-to-talk key \"{config.PushToTalk}\" isn't recognized, so it records all the time.");
+        _pttActive = pushToTalkActive ?? (() => true);
         _pipeName = pipeName;
 
         var device = AudioDevices.Resolve(config);
@@ -98,6 +113,7 @@ public sealed class AudioTrackSource : IDisposable
                     int samples = frames * Channels;
                     int read = _chain.Read(floats, 0, samples);
                     if (read < samples) Array.Clear(floats, read, samples - read);
+                    ApplyPushToTalk(floats, samples);
 
                     float peak = 0;
                     for (int k = 0; k < samples; k++)
@@ -122,6 +138,30 @@ public sealed class AudioTrackSource : IDisposable
         catch (Exception ex)
         {
             Log.Warn($"Audio \"{Name}\" pump error: {ex.Message}");
+        }
+    }
+
+    private void ApplyPushToTalk(float[] buf, int samples)
+    {
+        bool open = true;
+        if (_ptt != null && _pttActive())
+        {
+            var now = Stopwatch.GetTimestamp();
+            if (_ptt.IsDown) _pttLastDownTicks = now;
+            open = _pttLastDownTicks != 0 && Stopwatch.GetElapsedTime(_pttLastDownTicks, now) < PttHang;
+        }
+        PttMuted = !open;
+
+        float target = open ? 1f : 0f;
+        if (_gain == target && target == 1f) return;
+        if (_gain == target) { Array.Clear(buf, 0, samples); return; }
+
+        // Fade over ~5 ms so the gate doesn't click.
+        float step = 1f / (SampleRate * 0.005f);
+        for (int i = 0; i < samples; i += Channels)
+        {
+            _gain = target > _gain ? Math.Min(target, _gain + step) : Math.Max(target, _gain - step);
+            for (int c = 0; c < Channels; c++) buf[i + c] *= _gain;
         }
     }
 
