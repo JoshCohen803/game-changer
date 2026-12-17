@@ -15,26 +15,72 @@ public static class GameWindow
     [StructLayout(LayoutKind.Sequential)]
     private struct Rect { public int Left, Top, Right, Bottom; }
 
-    /// <summary>The game's main window if it's visible and big enough to be the game (not a splash screen), else zero.</summary>
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32FirstW(IntPtr snap, ref ProcessEntry e);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32NextW(IntPtr snap, ref ProcessEntry e);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+    private delegate bool EnumProc(IntPtr hWnd, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessEntry
+    {
+        public uint dwSize, cntUsage, th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID, cntThreads, th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
+    }
+
+    /// <summary>pid -> (parent pid, exe name without .exe) for every running process.</summary>
+    private static Dictionary<uint, (uint Parent, string Name)> ProcessTree()
+    {
+        var map = new Dictionary<uint, (uint, string)>();
+        var snap = CreateToolhelp32Snapshot(0x2 /* TH32CS_SNAPPROCESS */, 0);
+        if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return map;
+        try
+        {
+            var e = new ProcessEntry { dwSize = (uint)Marshal.SizeOf<ProcessEntry>() };
+            for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
+                map[e.th32ProcessID] = (e.th32ParentProcessID, Path.GetFileNameWithoutExtension(e.szExeFile));
+        }
+        finally { CloseHandle(snap); }
+        return map;
+    }
+
+    /// <summary>
+    /// The game's window: the largest visible top-level window of a process that matches the game,
+    /// or of any process it started. Launchers like FiveM.exe run the actual game in a child process
+    /// (FiveM_b3258_GTAProcess), so the children count too. Zero if there isn't one yet.
+    /// </summary>
     public static IntPtr Find(GameConfig game)
     {
         var rx = Glob.ToRegex(game.Process);
+        var tree = ProcessTree();
+        var pids = new HashSet<uint>(tree.Where(p => rx.IsMatch(p.Value.Name)).Select(p => p.Key));
+        if (pids.Count == 0) return IntPtr.Zero;
+        // Add descendants (a few levels is plenty).
+        for (int depth = 0; depth < 4; depth++)
+            foreach (var (pid, info) in tree)
+                if (pids.Contains(info.Parent) && info.Parent != 0) pids.Add(pid);
+
         IntPtr best = IntPtr.Zero;
         long bestArea = 0;
-        foreach (var p in Process.GetProcesses())
+        EnumWindows((h, _) =>
         {
-            try
-            {
-                if (!rx.IsMatch(p.ProcessName)) continue;
-                var h = p.MainWindowHandle;
-                if (h == IntPtr.Zero || !IsWindowVisible(h)) continue;
-                var (w, hgt) = ClientSize(h);
-                long area = (long)w * hgt;
-                if (w >= 640 && hgt >= 360 && area > bestArea) { best = h; bestArea = area; }
-            }
-            catch { /* exited or access denied */ }
-            finally { p.Dispose(); }
-        }
+            GetWindowThreadProcessId(h, out var pid);
+            if (!pids.Contains(pid) || !IsWindowVisible(h)) return true;
+            if (GetWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero) return true; // dialogs, popups
+            if ((GetWindowLong(h, -20 /* GWL_EXSTYLE */) & 0x80 /* WS_EX_TOOLWINDOW */) != 0) return true;
+            var (w, hgt) = ClientSize(h);
+            long area = (long)w * hgt;
+            if (w >= 640 && hgt >= 360 && area > bestArea) { best = h; bestArea = area; }
+            return true;
+        }, IntPtr.Zero);
         return best;
     }
 

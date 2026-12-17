@@ -229,10 +229,12 @@ public partial class MainWindow : Window
             StatusDot.Fill = (Brush)FindResource("IdleBrush");
             StatusTimer.Visibility = Visibility.Collapsed;
             var games = _engine.Config.Games.Where(g => g.Enabled).Select(g => g.Name).ToList();
-            StatusText.Text = games.Count > 0 ? "Ready" : "Not watching any games";
-            StatusDetail.Text = games.Count > 0
-                ? $"Starts recording when {JoinNames(games)} opens."
-                : "Add a game in Games & apps, or click Record now.";
+            StatusText.Text = _engine.WaitingFor != null ? "Starting..." : games.Count > 0 ? "Ready" : "Not watching any games";
+            StatusDetail.Text = _engine.WaitingFor != null
+                ? $"{_engine.WaitingFor} Record now starts right away."
+                : games.Count > 0
+                    ? $"Starts recording when {JoinNames(games)} opens."
+                    : "Add a game in Games & apps, or click Record now.";
             SetRecordButton(recording: false);
             ClipButton.IsEnabled = false;
         }

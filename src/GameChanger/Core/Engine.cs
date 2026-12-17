@@ -137,8 +137,34 @@ public sealed class Engine : IAsyncDisposable
     public Task StartManualAsync(string name = "Desktop") => StartSessionAsync(name, manual: true);
     public Task StopManualAsync() => StopSessionAsync(manualOnly: true);
 
+    /// <summary>What the app is waiting for before recording starts (shown in the window), or null.</summary>
+    public string? WaitingFor { get; private set; }
+
     private async Task StartSessionAsync(string name, bool manual)
     {
+        // A game that just launched may not have its window yet. Wait for it here, outside the lock,
+        // so Record now / Stop / settings keep working meanwhile. Record now never waits.
+        if (!manual && _session == null && Config.Video.Capture == "game" && _runningGame is { } starting
+            && GameWindow.Find(starting) == IntPtr.Zero)
+        {
+            WaitingFor = $"Waiting for the {starting.Name} window...";
+            Log.Info(WaitingFor);
+            StateChanged?.Invoke();
+            try
+            {
+                for (int i = 0; i < 45 && _session == null && GameWindow.Find(starting) == IntPtr.Zero; i++)
+                {
+                    await Task.Delay(1000);
+                    if (_runningGame != starting) return; // the game closed before its window showed up
+                }
+            }
+            finally
+            {
+                WaitingFor = null;
+                StateChanged?.Invoke();
+            }
+        }
+
         await _gate.WaitAsync();
         try
         {
@@ -177,14 +203,6 @@ public sealed class Engine : IAsyncDisposable
             if (target != null)
             {
                 window = GameWindow.Find(target);
-                // Only wait for a game that's starting up; a picked window that isn't open means "use the monitor".
-                if (window == IntPtr.Zero && target == watched) Log.Info($"Waiting for the {target.Name} window...");
-                for (int i = 0; window == IntPtr.Zero && target == watched && i < 90; i++)
-                {
-                    await Task.Delay(1000);
-                    if (_runningGame != watched) return; // the game closed before its window showed up
-                    window = GameWindow.Find(target);
-                }
                 if (window == IntPtr.Zero) Log.Warn($"Couldn't find the {target.Name} window; recording the whole monitor instead.");
             }
 

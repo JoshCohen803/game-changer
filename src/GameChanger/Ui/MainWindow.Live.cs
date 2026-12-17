@@ -109,12 +109,13 @@ public partial class MainWindow
                 try { _sessionBytes = new DirectoryInfo(folder).GetFiles().Sum(f => f.Length); } catch { /* busy */ }
             }
             var v = _engine.Config.Video;
+            var what = _engine.CaptureWindow != IntPtr.Zero ? $"{_engine.RecordingName} window" : $"Display {v.MonitorIndex + 1}";
             LiveSubtitle.Text = $"Recording {_engine.RecordingName}  ·  {_sessionBytes / 1024.0 / 1024 / 1024:F2} GB so far  ·  " +
-                                $"Display {v.MonitorIndex + 1}, {v.Framerate} fps, {v.BitrateKbps / 1000.0:0.#} Mbps";
+                                $"{what}, {v.Framerate} fps, {v.BitrateKbps / 1000.0:0.#} Mbps";
         }
         else
         {
-            LiveSubtitle.Text = "What's being recorded, live. Video only; the meters show each audio source.";
+            LiveSubtitle.Text = _engine.WaitingFor ?? "What's being recorded, live. Video only; the meters show each audio source.";
         }
 
         // Controls

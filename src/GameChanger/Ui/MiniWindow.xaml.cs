@@ -61,6 +61,7 @@ public partial class MiniWindow : Window
         StatusDot.Fill = (Brush)FindResource(recording ? "RecordBrush" : "IdleBrush");
         StatusText.Text = recording
             ? $"Recording {_engine.RecordingName}"
+            : _engine.WaitingFor != null ? "Waiting for the game window..."
             : _engine.Config.Games.Any(g => g.Enabled) ? "Ready" : "Not watching any games";
 
         var showing = _preview.Running;
