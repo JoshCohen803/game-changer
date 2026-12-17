@@ -8,6 +8,7 @@ Downloads are on the [Releases](../../releases) page.
 **Fixed**
 - **Game window capture now finds FiveM's window.** FiveM.exe starts the game in a separate process (FiveM_…_GTAProcess). GameChanger only looked at FiveM.exe, so it never found the game window. It recorded the whole monitor, and only after waiting 90 seconds. It now checks the processes a game starts too, so it finds the window right away.
 - **Record now works while GameChanger is waiting for a game window.** Before, it was stuck behind that wait, so pressing it did nothing. If a game's window still hasn't shown up after 45 seconds (down from 90), the whole monitor is recorded.
+- The Stream Deck plugin now runs on Node.js 24, as Elgato now requires. Nothing changes for you.
 - The sidebar, Live page and mini mode show "Waiting for the … window" while it waits, so it no longer looks like nothing is happening. The Live page also says whether it's recording the game window or the display.
 
 ## 0.11.1 (2026-12-06)
