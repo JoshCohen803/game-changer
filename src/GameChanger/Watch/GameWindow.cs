@@ -78,7 +78,8 @@ public static class GameWindow
             if ((GetWindowLong(h, -20 /* GWL_EXSTYLE */) & 0x80 /* WS_EX_TOOLWINDOW */) != 0) return true;
             var (w, hgt) = ClientSize(h);
             long area = (long)w * hgt;
-            if (w >= 640 && hgt >= 360 && area > bestArea) { best = h; bestArea = area; }
+            // Game-sized windows only: skips launcher splash screens (FiveM shows one before the game window).
+            if (w >= 1280 && hgt >= 720 && area > bestArea) { best = h; bestArea = area; }
             return true;
         }, IntPtr.Zero);
         return best;

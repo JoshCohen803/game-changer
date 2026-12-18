@@ -168,6 +168,12 @@ public sealed class Engine : IAsyncDisposable
         await _gate.WaitAsync();
         try
         {
+            if (_session is { HasExited: true } dead)
+            {
+                // A recording that already ended on its own (FFmpeg failed, the window closed) mustn't block a new one.
+                _session = null;
+                try { await dead.DisposeAsync(); } catch (Exception ex) { Log.Warn($"Cleaning up the last recording: {ex.Message}"); }
+            }
             if (_session != null)
             {
                 // A recording you started by hand belongs to the game once the game is running,
@@ -211,7 +217,7 @@ public sealed class Engine : IAsyncDisposable
             {
                 // If window capture fails to start (old FFmpeg, exclusive fullscreen...), fall back to the monitor.
                 await Task.Delay(3000);
-                if (_session.HasExited && GameWindow.IsAlive(window))
+                if (_session.HasExited)
                 {
                     Log.Warn("Game window capture didn't start; recording the whole monitor instead.");
                     await _session.DisposeAsync();

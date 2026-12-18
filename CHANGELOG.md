@@ -3,6 +3,13 @@
 What's different in each version of GameChanger, newest first.
 Downloads are on the [Releases](../../releases) page.
 
+## 0.11.3 (2026-12-17)
+
+**Fixed**
+- **Record now did nothing after a failed start.** If a recording failed to start, GameChanger kept treating it as running, so Record now and the next game launch were both ignored until you restarted the app. A failed recording is now cleared right away.
+- **No recording when game window capture fails.** If Windows won't let GameChanger capture a window, it now always records the whole monitor instead. Before, the recording could just stop.
+- **Game window capture picked FiveM's loading splash.** It now only uses windows that are at least 1280×720, so the splash is skipped and the real game window is used.
+
 ## 0.11.2 (2026-12-17)
 
 **Fixed**
